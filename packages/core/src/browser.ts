@@ -20,15 +20,18 @@ export const findChrome = () =>
 type Waiting = { resolve: (v: any) => void; reject: (e: Error) => void };
 
 export class Browser {
-  child: ChildProcess;
+  child?: ChildProcess;
+  /** Why it is not there, or no longer. */
+  gone?: Error;
+  onGone = () => {};
   next = 0;
   waiting = new Map<number, Waiting>();
   pages = new Map<string, Page>();
 
   constructor(profile: string) {
     const binary = findChrome();
-    if (!binary) throw new Error("no Chrome, Chromium or Edge found; set SCHAUKASTEN_CHROME to one");
-    this.child = spawn(binary, [
+    if (!binary) { this.gone = new Error("no Chrome, Chromium or Edge found: install one, or say where it is (schaukasten.chrome in the settings, SCHAUKASTEN_CHROME for the command)"); return; }
+    const child = this.child = spawn(binary, [
       "--headless", "--remote-debugging-pipe", "--no-first-run", "--no-proxy-server", "--password-store=basic",
       "--use-mock-keychain", "--hide-scrollbars", "--mute-audio", "--disable-gpu-vsync", "--disable-frame-rate-limit",
       "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync",
@@ -37,8 +40,18 @@ export class Browser {
       "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
       "--user-data-dir=" + profile, "about:blank",
     ], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
+    const gone = (why: string) => {
+      if (this.gone) return;
+      this.gone = new Error(why);
+      for (const { reject } of this.waiting.values()) reject(this.gone);
+      this.waiting.clear();
+      this.onGone();
+    };
+    child.on("error", (e) => gone(binary + " does not start: " + e.message));
+    child.on("exit", (code, signal) => gone(`${binary} ended (${signal ?? code})`));
+    for (const pipe of [3, 4]) child.stdio[pipe]!.on("error", () => {});
     let parts: Buffer[] = [];
-    (this.child.stdio[4] as any).on("data", (chunk: Buffer) => {
+    (child.stdio[4] as any).on("data", (chunk: Buffer) => {
       let from = 0;
       for (let end = chunk.indexOf(0); end >= 0; end = chunk.indexOf(0, from)) {
         parts.push(chunk.subarray(from, end));
@@ -58,8 +71,9 @@ export class Browser {
   }
   send(method: string, params: object = {}, sessionId?: string): Promise<any> {
     return new Promise((resolve, reject) => {
+      if (this.gone) return reject(this.gone);
       this.waiting.set(++this.next, { resolve, reject });
-      (this.child.stdio[3] as any).write(JSON.stringify({ id: this.next, method, params, sessionId }) + "\0");
+      (this.child!.stdio[3] as any).write(JSON.stringify({ id: this.next, method, params, sessionId }) + "\0");
     });
   }
   async page(width: number, height: number) {
@@ -75,7 +89,7 @@ export class Browser {
     ]);
     return page;
   }
-  kill() { this.child.kill("SIGKILL"); }
+  kill() { this.child?.kill("SIGKILL"); }
 }
 
 export class Page {

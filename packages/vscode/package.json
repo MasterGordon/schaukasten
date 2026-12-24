@@ -40,6 +40,11 @@
   "contributes": {
     "commands": [
       {
+        "command": "schaukasten.prompt",
+        "title": "Copy Setup Prompt",
+        "category": "Schaukasten"
+      },
+      {
         "command": "schaukasten.restart",
         "title": "Restart Previews",
         "category": "Schaukasten"

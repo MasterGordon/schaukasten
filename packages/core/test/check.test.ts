@@ -48,3 +48,12 @@ test.skipIf(!findChrome())("React 18: a component that throws is an error, not a
   expect(of).toEqual({ Button: "ok", Themed: "error", Nothing: "empty", Blank: "empty", Green: "ok" });
   expect(text).toContain("Cannot read properties of null (reading 'color')");
 });
+
+test("a Chrome that does not run", { timeout: 30_000 }, async () => {
+  const before = process.env.SCHAUKASTEN_CHROME;
+  onTestFinished(() => { if (before === undefined) delete process.env.SCHAUKASTEN_CHROME; else process.env.SCHAUKASTEN_CHROME = before; });
+  process.env.SCHAUKASTEN_CHROME = process.execPath; // knows none of the options and ends
+  const { ok, text } = await check({ dir: project() });
+  expect(ok).toBe(false);
+  expect(text).toMatch(/ ended \(\d+\)$/);
+});

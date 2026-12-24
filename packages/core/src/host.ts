@@ -72,6 +72,7 @@ export class Host {
     this.config = loadConfig(dir).catch((e) => { throw new Error(`${FOLDER}/config.ts does not load: ${e.message}`); });
     this.config.catch(() => {});
     this.browser = new Browser(join(this.scratch, "chrome"));
+    this.browser.onGone = () => this.onGone(this.browser.gone!);
     this.worker = new Worker(new URL(import.meta.url.endsWith(".ts") ? "./types-worker.ts" : "./types-worker.js", import.meta.url), { workerData: { dir, tools } });
     this.worker.on("message", (m) => {
       if (m.say) return say(m.say);
@@ -95,7 +96,7 @@ export class Host {
     this.say("vite config");
     setTimeout(() => { try { sweep(); } catch {} }, 5000).unref();
     this.root = resolve(this.dir, base.root ?? ".");
-    const own = (name: string) => join(this.dir, FOLDER, name);
+    const at = (name: string) => join(this.dir, FOLDER, name), own = ["config.ts", "setup.ts", "wrapper.tsx"].map(at);
     const styles = config.css?.map((f) => (f.startsWith(".") || existsSync(join(this.dir, f)) ? resolve(this.dir, f) : f)) ?? globalStyles(this.dir);
     const add = (what: string, name: string, target: string, code = "import " + JSON.stringify(target) + ";") => {
       const url = PRE + "g" + this.globals.length + ".js";
@@ -103,22 +104,27 @@ export class Host {
       this.globals.push({ what, name, url, target });
     };
     for (const f of styles) add("style", isAbsolute(f) ? relative(this.dir, f) : f, f);
-    if (existsSync(own("setup.ts"))) add("setup", FOLDER + "/setup.ts", own("setup.ts"));
-    if (existsSync(own("wrapper.tsx"))) add("wrapper", FOLDER + "/wrapper.tsx", own("wrapper.tsx"), "export { default } from " + JSON.stringify(own("wrapper.tsx")) + ";");
+    if (existsSync(at("setup.ts"))) add("setup", FOLDER + "/setup.ts", at("setup.ts"));
+    if (existsSync(at("wrapper.tsx"))) add("wrapper", FOLDER + "/wrapper.tsx", at("wrapper.tsx"), "export { default } from " + JSON.stringify(at("wrapper.tsx")) + ";");
     this.served = { kind, dropped, styles: this.globals.filter((g) => g.what === "style").map((g) => g.name) };
     this.server = await vite.createServer(vite.mergeConfig(base, {
       configFile: false, root: this.root, base: "/", mode: "development", cacheDir: join(this.scratch, "vite"), logLevel: "silent", clearScreen: false, appType: "custom",
       server: { host: "127.0.0.1", port: 0, hmr: false, ...(!watch && { watch: null }) },
       // With what the setup imports: found later, it would have Vite bundle a second time.
-      optimizeDeps: { entries: [...entries, ...entries.map((f) => this.fixtureOf(f)), ...["setup.ts", "wrapper.tsx"].map(own)].filter((f) => f !== undefined && existsSync(f)).map((f) => literal(f!)), include: ["react", "react-dom", "react-dom/client"] },
+      optimizeDeps: { entries: [...entries, ...entries.map((f) => this.fixtureOf(f)), at("setup.ts"), at("wrapper.tsx")].filter((f) => f !== undefined && existsSync(f)).map((f) => literal(f!)), include: ["react", "react-dom", "react-dom/client"] },
       plugins: [this.plugin()],
     })).catch((e: Error) => { throw new Error("Vite does not start: " + e.message); });
     await this.server.listen(0);
     this.address = "http://127.0.0.1:" + this.server.httpServer.address().port;
-    this.say("vite");    if (watch) for (const event of ["change", "add", "unlink"]) this.server.watcher.on(event, (at: string) => { const f = slash(at); this.overlays.delete(f); this.changed(f); this.onChange(f); });
+    this.say("vite");    if (watch) this.server.watcher.add(join(this.dir, FOLDER));
+    if (watch) for (const event of ["change", "add", "unlink"]) this.server.watcher.on(event, (at: string) => { const f = slash(at); this.overlays.delete(f); this.changed(f); this.onChange(f); if (own.some((o) => f === o)) this.onSetup(); });
   }
   /** A file changed on disk. */
   onChange = (_file: string) => {};
+  /** What is read at the start changed: only a new Host has it. */
+  onSetup = () => {};
+  /** Chrome ended: nothing can be shown any more. */
+  onGone = (_why: Error) => {};
 
   private html() {
     const on = attributes(this.dir);
@@ -165,13 +171,15 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
     return true;
   }
   private changed(file: string) {
-    const now = Date.now(), graph = this.server?.moduleGraph;
-    const stale = (at: string) => { for (const m of graph?.getModulesByFile(at) ?? []) graph.invalidateModule(m, new Set(), now, true); };
-    stale(file);
+    this.stale(file);
     if (!/\.[jt]sx?$/.test(file)) return;
     this.typed.clear();
     this.worker.postMessage({ changed: [file] });
-    for (const g of this.globals) if (g.what === "style") stale(g.target);
+    for (const g of this.globals) if (g.what === "style") this.stale(g.target);
+  }
+  private stale(file: string) {
+    const graph = this.server?.moduleGraph;
+    for (const m of graph?.getModulesByFile(file) ?? []) graph.invalidateModule(m, new Set(), Date.now(), true);
   }
   private stamped(url: string) {
     let at = 0;
@@ -218,8 +226,10 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
     const source = this.sourceOf(file), fixture = this.fixtureOf(file);
     let url = this.urls.get(file);
     if (!url) this.urls.set(file, (url = PRE + "c" + this.urls.size + ".js"));
-    this.modules.set(url, "import * as M from " + JSON.stringify(file) + ";\nexport { M };\n"
-      + (fixture ? "import * as F from " + JSON.stringify(fixture) + ";\nexport { F };" : "export const F = undefined;"));
+    const code = "import * as M from " + JSON.stringify(file) + ";\nexport { M };\n"
+      + (fixture ? "import * as F from " + JSON.stringify(fixture) + ";\nexport { F };" : "export const F = undefined;");
+    if (this.modules.has(url) && this.modules.get(url) !== code) this.stale(url); // a fixture came or went
+    this.modules.set(url, code);
     const component = (await this.typesOf(file))?.find((c) => c.name === name);
     // A string the source compares with literals takes one of them.
     for (const p of component?.props ?? [])

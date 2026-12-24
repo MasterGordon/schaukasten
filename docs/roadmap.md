@@ -10,14 +10,14 @@ The goal: published on the VS Code Marketplace and Open VSX. Each step ends with
 - [x] Sample props on TypeScript 7.0
 - [x] Twenty: a clear message, or the source, when a workspace package its config needs is not built
 
-Done when: in minesweeper and each of the nine cloned repos, a hover shows a preview or says what to do. All do but components that miss a provider: those name the error only, until step 2 offers the setup.
+Done when: in minesweeper and each of the nine cloned repos, a hover shows a preview or says what to do. All do but components that miss a provider: those name the error only and offer the setup of step 2.
 
 ## 2. Setup from VS Code
 
-- [ ] Ship the CLI in the extension, so that the prompt works without npm
-- [ ] Command "Copy Setup Prompt": runs the check with progress, then copies the prompt
-- [ ] A hover that fails for want of a provider offers that command
-- [ ] Reload previews when `.schaukasten/` changes
+- [x] Ship the CLI in the extension, so that the prompt works without npm
+- [x] Command "Copy Setup Prompt": runs the check with progress, then copies the prompt
+- [x] A hover that fails for want of a provider offers that command
+- [x] Reload previews when `.schaukasten/` changes
 
 Done when: a fresh agent sets up a project from the copied prompt, with nothing else installed.
 

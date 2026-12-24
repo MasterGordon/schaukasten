@@ -1,5 +1,7 @@
 // What the user pastes into their coding agent: how the folder works, and what this project's check found.
-export const setupPrompt = (report: string, { command = "npx schaukasten", sample = 0 } = {}) => `Set up component previews for this React project.
+export const setupPrompt = (report: string, { dir, command = "npx schaukasten", sample = 0, begun = false }: { dir: string; command?: string; sample?: number; begun?: boolean }) => `Set up component previews for the React project in ${dir}
+
+That folder is where every path below starts, and where to run the commands.
 
 A preview tool renders single components of this project, outside the app, to show them in the editor on hover. It gives
 each component sample props made from its TypeScript types. Many components need more than that: a theme, a store, a
@@ -40,6 +42,6 @@ Rules:
 - Stop when what is left is not worth its effort. Finish with a short summary: how many render, what you added, and
   what you left and why.
 
-The first check, before any setup:
+${begun ? "The check as it is now, with what .schaukasten already has. Read that first and build on it:" : "The first check, before any setup:"}
 
 ${report}`;

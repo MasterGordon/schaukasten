@@ -32,6 +32,9 @@ const start = (file: string) => (begun ??= (async () => {
 type Shown = { name: string; width: number; height: number; image: Buffer };
 const frames = new Map<string, Shown>();
 host.onChange = () => frames.clear();
+host.onGone = (why) => { say(why); setTimeout(quit, 100); };
+// The next hover starts another process, with the setup as it is then.
+host.onSetup = () => { exclusive(async () => { say("the setup changed"); quit(); }); };
 const key = (found: Found, s: Size) => JSON.stringify([found, Math.round(s.maxWidth), Math.round(s.maxHeight), s.scale]);
 
 let current = 0; // the show whose frames are wanted

@@ -8,13 +8,13 @@ import { files, FOLDER } from "./project.ts";
 import { exportsOf } from "./source.ts";
 import type { Component } from "./types.ts";
 
-export type CheckOptions = { dir: string; tools?: string; only?: string; sample?: number; say?: (...words: unknown[]) => void };
+export type CheckOptions = { dir: string; tools?: string; only?: string; sample?: number; say?: (...words: unknown[]) => void; progress?: (done: number, of: number) => void };
 export type Result = {
   file: string; name: string; label: string; component?: Component; fixture: boolean;
   status: "ok" | "error" | "empty" | "skip"; message?: string; within?: string[]; html?: string; width?: number; height?: number; image?: string;
 };
 /** ok: whether the project could be served at all. */
-export type Report = { ok: boolean; text: string; results: Result[] };
+export type Report = { ok: boolean; text: string; results: Result[]; /** Whether only some of the components were rendered. */ sampled?: boolean };
 
 const SHEET = 40;
 const PAGES = 4;
@@ -23,7 +23,7 @@ const cause = (r: Result) =>
     : /must be used within|must be (used )?(in|inside|a child)\b.* (a |an |the )?[<`']?[A-Z]/.test(r.message!) && !/provider/i.test(r.message!) ? "is a part that must be used within its parent (such as an item in its menu)"
     : r.message!.split("\n")[0]!.replace(/^Failed to resolve import ("[^"]*").*/, "Failed to resolve import $1");
 
-export const check = async ({ dir: at, tools, only, sample, say = () => {} }: CheckOptions): Promise<Report> => {
+export const check = async ({ dir: at, tools, only, sample, say = () => {}, progress = () => {} }: CheckOptions): Promise<Report> => {
   const began = performance.now(), dir = resolve(at);
   const stop = (text: string): Report => ({ ok: false, text, results: [] });
   const host = new Host({ dir, tools, say });
@@ -35,6 +35,7 @@ export const check = async ({ dir: at, tools, only, sample, say = () => {} }: Ch
       if (!/^[A-Z0-9_]+$/.test(label) || label.length < 3) results.push({ file, name, label, status: "skip", fixture: !!host.fixtureOf(join(dir, file)) });
   if (only) results = results.filter((r) => new RegExp(only).test(r.file + " " + r.label));
   const total = results.length;
+  let seen = 0;
   if (sample && total > sample) results = Array.from({ length: sample }, (_, i) => results[Math.floor((i * total) / sample)]!);
   if (!results.length) return stop("No components found in " + dir + (only ? " that match " + only : ""));
 
@@ -76,6 +77,7 @@ export const check = async ({ dir: at, tools, only, sample, say = () => {} }: Ch
       let page = await host.page();
       for (let r; (r = queue.shift()); ) {
         const hung = await render(page, r).catch((e) => { r!.status = "error"; r!.message = String(e.message); return true; });
+        if (!anew) progress(++seen, results.length);
         if ((hung || anew) && queue.length) page = await host.page(page);
       }
       page.close();
@@ -125,5 +127,5 @@ export const check = async ({ dir: at, tools, only, sample, say = () => {} }: Ch
   writeFileSync(join(out, "report.json"), JSON.stringify(results.map(({ component, ...r }) => ({
     ...r, props: component?.props.map((p) => p.name + (p.optional ? "?" : "") + ": " + p.type.slice(0, 200)),
   })), null, 1));
-  return { ok: true, text: lines.join("\n"), results };
+  return { ok: true, text: lines.join("\n"), results, sampled: !!sample && total > sample };
 };

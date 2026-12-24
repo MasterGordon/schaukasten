@@ -23,3 +23,5 @@ Node 24 or newer, and Chrome, Chromium or Edge (`SCHAUKASTEN_CHROME` names anoth
 
 `.schaukasten/` in a package, all of it optional: `wrapper.tsx` (the app's providers), `setup.ts` (globals, mocked
 requests), `config.ts` (styles, files, Vite overrides), `fixtures/<path of a component's file>` (examples).
+
+A coding agent can write it: "Schaukasten: Copy Setup Prompt" in VS Code checks the project and copies what to paste.

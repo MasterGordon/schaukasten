@@ -115,7 +115,9 @@ export const launch = async (project: string, scratch: string, vsix: string, set
   const log = () => globSync("logs/*/window*/exthost/schaukasten*/*.log", { cwd: user }).map((f) => readFileSync(join(user, f), "utf8")).join("");
 
   return {
-    run, send, key, sleep,
+    run, send, key, sleep, until,
+    /** Pastes over the open file and saves it. */
+    paste: async () => { for (const k of ["a", "v", "s"]) { await key(k, CTRL); await sleep(300); } },
     command: (title: string) => quick(">" + title, [title]),
     open: async (file: string, line?: number) => { await quick(file + (line ? ":" + line : ""), [file.split("/").at(-1)!, file.split("/").slice(0, -1).join("/")], 40_000); await until(file + " in a tab", 10_000, () => run((name) => document.querySelector(".tab.active")?.textContent?.includes(name), file.split("/").at(-1)!)); },
     /** Moves the mouse to a word and waits for the hover to say what is wanted: a picture, unless told otherwise. */

@@ -1,6 +1,6 @@
 // Starts a sidecar and talks to it. Nothing here knows an editor, and nothing heavy is imported.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { decoder, type Header, type Size } from "./protocol.ts";
 
@@ -26,6 +26,37 @@ export const findNode = () => {
   // 22.18 is the first to load .schaukasten/config.ts as it is.
   return (node = found && (major > 22 || (major === 22 && minor >= 18)) ? found : process.execPath);
 };
+
+/** A command that runs the CLI from any shell, with nothing installed: a script in the tools folder. */
+const launcher = (cli: string, tools: string, env: Record<string, string>) => {
+  mkdirSync(tools, { recursive: true });
+  // Version managers put a link on the PATH that is gone with the shell.
+  const run = realpathSync(findNode()), all = { ELECTRON_RUN_AS_NODE: "1", SCHAUKASTEN_TOOLS: tools, ...env };
+  const windows = process.platform === "win32", at = join(tools, windows ? "schaukasten.cmd" : "schaukasten");
+  const quoted = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'";
+  writeFileSync(at, windows
+    ? ["@echo off", "setlocal", "chcp 65001 >nul", ...Object.entries(all).map(([k, v]) => `set "${k}=${v.replaceAll("%", "%%")}"`), `"${run.replaceAll("%", "%%")}" "${cli.replaceAll("%", "%%")}" %*`, ""].join("\r\n")
+    : ["#!/bin/sh", ...Object.entries(all).map(([k, v]) => `export ${k}=${quoted(v)}`), `exec ${quoted(run)} ${quoted(cli)} "$@"`, ""].join("\n"), { mode: 0o755 });
+  return /[^\w./\\:-]/.test(at) ? (windows ? `"${at}"` : quoted(at)) : at;
+};
+
+export type Setup = { /** dist/cli.js */ cli: string; project: string; tools: string; env?: Record<string, string>; signal?: AbortSignal; progress?: (done: number, of: number) => void };
+/** Checks a project: the prompt that has a coding agent set it up, or why it cannot be shown at all. */
+export const setup = ({ cli, project, tools, env = {}, signal, progress }: Setup) => new Promise<{ ok: boolean; text: string }>((done, fail) => {
+  const command = launcher(cli, tools, env);
+  const child = spawn(findNode(), [cli, "init", project, "--sample", "150", "--progress"], {
+    stdio: ["ignore", "pipe", "pipe"], windowsHide: true, signal, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", SCHAUKASTEN_TOOLS: tools, SCHAUKASTEN_COMMAND: command, ...env },
+  });
+  const out: Buffer[] = [];
+  let said = "";
+  child.stdout.on("data", (d) => out.push(d));
+  child.stderr.on("data", (d) => {
+    const at = [...String(d).matchAll(/^(\d+)\/(\d+)$/gm)].at(-1);
+    if (at) progress?.(Number(at[1]), Number(at[2])); else said = (said + d).slice(-2000);
+  });
+  child.on("error", fail);
+  child.on("close", (code) => { const text = Buffer.concat(out).toString().trimEnd(); done({ ok: code === 0, text: text || said || "the check ended (" + code + ")" }); });
+});
 
 export type Preview = { kind: "frame"; name: string; width: number; height: number; image: Buffer } | { kind: "none" } | { kind: "error"; name?: string; message: string };
 export type Options = {
