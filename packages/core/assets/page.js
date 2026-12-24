@@ -63,19 +63,20 @@ const paints = (e, s) =>
   [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) ||
   !clear(s.backgroundColor) || s.backgroundImage !== "none" || s.boxShadow !== "none" ||
   ["Top", "Right", "Bottom", "Left"].some((side) => parseFloat(s["border" + side + "Width"]) > 0 && !clear(s["border" + side + "Color"]));
-// The box of what shows, without what covers the whole page (a dialog's backdrop); painted: any of it can be seen.
+// The box of what shows, without what covers the whole page (a dialog's backdrop). What paints nothing, like a toaster's
+// empty layer, counts only when nothing else is there; painted: any of it can be seen.
 const box = () => {
-  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity, painted = false;
+  const seen = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity, painted: true }, laid = { ...seen, painted: false };
   for (const e of document.body.querySelectorAll("*")) {
     if (e === stage || /^(SCRIPT|STYLE)$/.test(e.tagName)) continue;
     const q = e.getBoundingClientRect();
     if (q.width < 1 || q.height < 1 || (q.width >= innerWidth && q.height >= innerHeight) || (q.width <= 1 && q.height <= 1)) continue;
     const s = getComputedStyle(e);
     if (s.visibility === "hidden" || (s.position === "absolute" && s.clip !== "auto")) continue;
-    painted ||= paints(e, s);
-    l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom);
+    const to = paints(e, s) ? seen : laid;
+    to.l = Math.min(to.l, q.left); to.t = Math.min(to.t, q.top); to.r = Math.max(to.r, q.right); to.b = Math.max(to.b, q.bottom);
   }
-  return r > l ? { l, t, r, b, painted } : undefined;
+  return [seen, laid].find((o) => o.r > o.l);
 };
 // The app's background is often its layout's, not the page's: without one, the one that what shows can be read on.
 const LIGHT = "#fff", DARK = "#18181b";
@@ -110,6 +111,8 @@ const readable = () => {
   body.style.background = isDark ? DARK : LIGHT;
   if (isDark && plain === "rgb(0, 0, 0)") body.style.color = "#ffffffe6";
 };
+// What fades or slides in is shown where it ends; what repeats forever has no end.
+const settle = () => { for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) try { a.finish(); } catch {} };
 const frame = () => new Promise((done) => requestAnimationFrame(() => done()));
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const told = (e) => String(e?.message ?? e);
@@ -138,6 +141,7 @@ window.__show = async (ask) => {
   for (const end = performance.now() + (stage.querySelector("[data-waiting]") ? 4000 : 500); !failure && !at?.painted && performance.now() < end; at = box()) await wait(30);
   if (!at || at.r - at.l < 24 || /(^|\s)w-full(\s|$)/.test(stage.firstElementChild?.className ?? "")) { stage.style.width = "560px"; await frame(); at = box(); }
   for (let i = 0, same = 0; same < 3 && i < 30; i++) {
+    settle();
     await frame();
     const next = box();
     same = next?.l === at?.l && next?.t === at?.t && next?.r === at?.r && next?.b === at?.b ? same + 1 : 0;
@@ -160,6 +164,9 @@ window.__show = async (ask) => {
   return { status: "ok", x, y, width: Math.min(at.r + px, innerWidth) - x, height: Math.min(at.b + py, innerHeight) - y };
 };
 addEventListener("click", (e) => { if (e.target.closest?.("a")) e.preventDefault(); });
+
+// Links like "./assets/logo.svg", and the app's router, start from the root.
+history.replaceState(null, "", "/");
 
 // What the project loads globally, then the folder's setup and wrapper; one that fails leaves the others.
 for (const [what, url] of window.__globals) {
