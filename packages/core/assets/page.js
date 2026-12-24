@@ -41,7 +41,7 @@ const sample = (recipe, i = 0) => {
       if (/id$/i.test(recipe.name)) return "a1b2c" + (3 + (i && i - 1));
       return numbered(recipe.name, i);
     case "num":
-      if (i && /(^|I)d$|^key$/i.test(recipe.name)) return i;
+      if (i && /(^i|I)d$|^key$/.test(recipe.name)) return i;
       if (/started|created|start/i.test(recipe.name)) return Date.now() - (1 + (i || 1)) * HOUR;
       if (/finished|updated|ended|time|date|At$/.test(recipe.name)) return Date.now() - (i || 1) * HOUR;
       if (/width|height/i.test(recipe.name)) return 200;
@@ -57,13 +57,18 @@ const sample = (recipe, i = 0) => {
   }
 };
 
-const sampled = (component) => {
+// What a model made up takes the place of the samples it is for.
+const over = (made, of) => of === undefined || made === undefined ? made
+  : Array.isArray(made) && Array.isArray(of) ? made.map((m, i) => over(m, of[i]))
+  : typeof made === "object" && made && typeof of === "object" && of ? { ...made, ...Object.fromEntries(Object.keys(of).map((k) => [k, over(made[k], of[k])])) }
+  : typeof made === typeof of ? of : made;
+const sampled = (component, mock) => {
   const props = {};
   for (const p of component?.props ?? []) if (!p.optional) props[p.name] = p.choices ? p.choices[0] : sample(p.recipe);
-  return props;
+  return over(props, mock);
 };
-const elements = (Comp, { component, label, usage, picked = {} }, real) => {
-  const props = { ...sampled(component), ...real };
+const elements = (Comp, { component, mock, label, usage, picked = {} }, real) => {
+  const props = { ...sampled(component, mock), ...real };
   const make = (extra, text, key) =>
     component?.children ? h(Comp, { ...props, ...extra, ...picked, key }, text) : h(Comp, { ...props, ...extra, ...picked, key });
   if (usage) return make(usage.props, usage.children ?? title(label));
@@ -164,8 +169,8 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 window.__hide = () => { clearInterval(player); root?.unmount(); root = undefined; };
 // The panel's controls: for what is picked from a few, switched, or written.
-const controls = (component, usage, real) => {
-  const now = { ...sampled(component), ...real, ...usage?.props };
+const controls = ({ component, mock, usage }, real) => {
+  const now = { ...sampled(component, mock), ...real, ...usage?.props };
   return (component?.props ?? []).filter((p) => /^(boolean|string|number)$/.test(p.type) || (p.choices?.length > 1 && p.choices.length <= 20)).slice(0, 12).map(({ name, type, choices }) => {
     const is = now[name];
     return { name, type, choices, is: /^(string|number)$/.test(typeof is) && !String(is).startsWith("data:") ? String(is) : "" };
@@ -225,7 +230,7 @@ window.__show = async (ask) => {
   if (!at) return { status: "empty", html: stage.innerHTML.slice(0, 200) };
   if (!at.painted) return { status: "empty", html: stage.innerHTML.slice(0, 200) };
   readable(ask.theme);
-  if (panel) return { status: "ok", wide: document.documentElement.scrollWidth > innerWidth ? document.documentElement.scrollWidth : undefined, controls: made ? [] : controls(ask.component, ask.usage, real) };
+  if (panel) return { status: "ok", wide: document.documentElement.scrollWidth > innerWidth ? document.documentElement.scrollWidth : undefined, controls: made ? [] : controls(ask, real) };
   // One that animates on a press is pressed.
   if (ask.play) {
     const press = () => (stage.querySelector("img,button,[role=button],[onclick]") ?? stage.firstElementChild)?.click();

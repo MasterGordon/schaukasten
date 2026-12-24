@@ -1,0 +1,180 @@
+// Believable sample data from a small language model on this machine, for those who turn it on: the texts and amounts in a
+// component's props. Everything else (ids, links, pictures, dates) stays what the page makes up.
+import { spawn, type ChildProcess } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { downloaded } from "./fetch.ts";
+import { join } from "./path.ts";
+import type { Component, Recipe } from "./types.ts";
+
+const RUNTIME = "b13704";
+const ARCHIVES: Record<string, [string, string]> = {
+  "linux x64": ["ubuntu-x64.tar.gz", "6cd89475358fdf658b8de0540d453c726c1285844990fa52a6435ba290c05e09"],
+  "linux arm64": ["ubuntu-arm64.tar.gz", "97ab7eb95f8c3185003fe4ba091d4511547a8bd7f76350e926c0c7d077e09ed2"],
+  "darwin arm64": ["macos-arm64.tar.gz", "f39137df36149e8a12707a914aabe790b7cb93d92502fe05caf2ed9bb8269b6d"],
+  "win32 x64": ["win-cpu-x64.zip", "91751962adc1cdb3ec0d0bdf4e9daee210e28072ce4cc67722fb165a2374256b"],
+  "win32 arm64": ["win-cpu-arm64.zip", "d9d171ade449bacc47f9881b00c49335104a1d01e9b24e75d39bc89c0df19fe2"],
+};
+const MODEL = {
+  url: "https://huggingface.co/LiquidAI/LFM2.5-230M-GGUF/resolve/03502067c64ce32ac4fe87b0cec0310a1a13d3e9/LFM2.5-230M-Q4_0.gguf",
+  sha256: "430fbec5b1b355e9bb12cd0638c9f2a8f21fedd6eafb4103e42c7e88887daa73",
+};
+/** What was made up for one component, one file each in the folder for tools. */
+export const MOCKS = "mock-";
+
+type Schema = { type: string; [more: string]: unknown };
+type Asked = { schema: Schema; /** The same as a TypeScript type, for the model to read. */ type: string };
+// What code compares or looks up: a made-up text would only break it.
+const CODE = /(^|[a-z])(class|className|variant|icon|type|kind|status|state|mode|lang|language|locale|keys?|ids?|slug|format|theme|align|currency|unit|html|svg|query|selector|version|token|hash|value|testId|group|extension|space|depth)$/i;
+const MADE = /^(src|image|img|avatar|picture|logo|photo)|(Src|Image|Img|Avatar|Url)$|href|link|url|path|[cC]olor|(At|Date|date|time)$|email|(^i|I)d$/;
+const LONG = /description|excerpt|summary|body|text|content|message|comment|bio|note/i;
+const AMOUNT = /price|total|amount|cost|likes|views|count|quantity|stock|followers|replies|comments|age$/i;
+
+/** What to ask the model for; nothing when there is nothing to write. */
+export const askedFor = (component: Component): Asked | undefined => {
+  let left = 24;
+  const of = (name: string, recipe: Recipe, times: number, depth = 0): Asked | undefined => {
+    if (recipe.k === "obj") {
+      // Deeper is an app's machinery, not what it shows.
+      const parts = depth > 1 ? [] : Object.entries(recipe.props).flatMap(([n, r]) => { const got = of(n, r, times, depth + 1); return got ? [[n, got] as const] : []; });
+      return parts.length ? record(parts) : undefined;
+    }
+    if (recipe.k === "arr") {
+      const item = recipe.of && of(name, recipe.of, times * 3, depth);
+      return item && { schema: { type: "array", items: item.schema, minItems: 3, maxItems: 3 }, type: item.type + "[]" };
+    }
+    const text = recipe.k === "str" && !CODE.test(name) && !MADE.test(name), amount = recipe.k === "num" && AMOUNT.test(name);
+    if ((!text && !amount) || left < times) return;
+    left -= times;
+    return amount ? { schema: { type: "integer", minimum: 1, maximum: 999 }, type: "number" } : { schema: { type: "string", minLength: 2, maxLength: LONG.test(name) ? 120 : 40 }, type: "string" };
+  };
+  const parts = component.props.flatMap((p) => { const got = p.optional || p.choices ? undefined : of(p.name, p.recipe, 1); return got ? [[p.name, got] as const] : []; });
+  return parts.length ? record(parts) : undefined;
+};
+const record = (parts: (readonly [string, Asked])[]): Asked => ({
+  schema: { type: "object", properties: Object.fromEntries(parts.map(([n, a]) => [n, a.schema])), required: parts.map(([n]) => n), additionalProperties: false },
+  type: "{ " + parts.map(([n, a]) => n + ": " + a.type).join("; ") + " }",
+});
+
+const EXAMPLES: [string, string, unknown][] = [
+  ["Avatar", "{ name: string }", { name: "Nadia Petrov" }],
+  ["TeamList", "{ heading: string; members: { name: string; role: string }[] }", { heading: "Who you will work with", members: [{ name: "Priya Raman", role: "Product designer" }, { name: "Tomás Ortega", role: "Backend engineer" }, { name: "Hannah Weiss", role: "Support lead" }] }],
+  ["ProductCard", "{ product: { title: string; description: string; tags: string[]; price: number } }", { product: { title: "Walnut desk lamp", description: "Warm light for late evenings, with a dimmer in the foot.", tags: ["Lighting", "Handmade", "New"], price: 84 } }],
+  ["Dropdown", "{ label: string; options: { label: string }[] }", { label: "Sort by", options: [{ label: "Newest first" }, { label: "Price" }, { label: "Most popular" }] }],
+];
+const question = (name: string, type: string) => "Component: " + name + "\ntype Props = " + type;
+const PROMPT = "prompt.bin";
+type Up = { post: (path: string, body: object) => Promise<any>; before: string; after: string };
+
+const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+/** Without the texts that only say the component's name again: the plain sample is as good. */
+const without = (data: any, name: string): any =>
+  typeof data === "string" ? (plain(data) === name ? undefined : data)
+  : Array.isArray(data) ? data.map((d) => without(d, name))
+  : data && typeof data === "object" ? Object.fromEntries(Object.entries(data).map(([k, d]) => [k, without(d, name)])) : data;
+
+export class Mock {
+  private tools: string;
+  private scratch: string;
+  private say: (...words: unknown[]) => void;
+  private known = new Map<string, unknown>();
+  private pending = new Map<string, Promise<void>>();
+  private turn: Promise<unknown> = Promise.resolve();
+  private child?: ChildProcess;
+  private up?: Promise<Up>;
+  private idle?: NodeJS.Timeout;
+  private broken = false;
+  /** Something new was made up. */
+  onNew = () => {};
+  /** scratch: a folder the caller deletes. */
+  constructor(tools: string, scratch: string, say: (...words: unknown[]) => void) {
+    this.tools = tools;
+    this.scratch = scratch;
+    this.say = say;
+    process.on("exit", () => this.child?.kill());
+  }
+  /** Fetches what is missing and reads the fixed part of the prompt, before the first component asks. */
+  ready() { this.turn = this.turn.then(() => this.running()).then(() => this.rest(), (e) => this.fail(e)); }
+  private running() { return (this.up ??= this.start()); }
+  private fail(e: Error) {
+    // Without it there are still the plain samples: said once, not tried again by this process.
+    if (!this.broken) this.say("sample data from the model: " + ((e.cause as Error)?.message ?? e.message));
+    this.broken = true;
+  }
+  /** It takes a third of a gigabyte: gone after a minute without a question. */
+  private rest() {
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => { this.up = undefined; this.child?.kill(); }, 60_000).unref();
+  }
+  /** Data for a component's props, by prop: at once when known, else after a short wait or not at all; then onNew says when. */
+  async of(name: string, component: Component, wait = 500): Promise<unknown> {
+    const asked = askedFor(component);
+    if (!asked) return;
+    const key = createHash("sha256").update([MODEL.sha256, name, asked.type].join("\n")).digest("hex").slice(0, 24), at = join(this.tools, MOCKS + key + ".json");
+    if (!this.known.has(key)) try { this.known.set(key, JSON.parse(readFileSync(at, "utf8"))); } catch {}
+    if (this.known.has(key) || this.broken) return this.known.get(key);
+    let late = false;
+    let work = this.pending.get(key);
+    if (!work) {
+      work = this.turn.then(() => this.write(name, asked)).then((data) => {
+        this.known.set(key, data);
+        mkdirSync(this.tools, { recursive: true });
+        writeFileSync(at, JSON.stringify(data));
+      }).catch((e) => this.fail(e));
+      this.pending.set(key, work);
+      this.turn = work;
+    }
+    await Promise.race([work, new Promise<void>((done) => setTimeout(() => { late = true; done(); }, wait))]);
+    if (late) work.then(() => { if (this.known.has(key)) this.onNew(); });
+    return this.known.get(key);
+  }
+  private async write(name: string, { schema, type }: Asked) {
+    if (this.broken) throw new Error("not available");
+    clearTimeout(this.idle);
+    const { post, before, after } = await this.running();
+    const began = performance.now();
+    await post("/slots/0?action=restore", { filename: PROMPT });
+    const { content } = await post("/completion", {
+      prompt: before + question(name, type) + after, id_slot: 0, cache_prompt: true, json_schema: schema,
+      temperature: 0.7, top_k: 40, min_p: 0.1, repeat_penalty: 1.05, n_predict: 900,
+    });
+    this.rest();
+    this.say("sample data for", name, (performance.now() - began).toFixed(0) + " ms");
+    return without(JSON.parse(content), plain(name));
+  }
+  private async start() {
+    const [archive, sha256] = ARCHIVES[process.platform + " " + process.arch] ?? [];
+    if (!archive) throw new Error("there is no build of llama.cpp for this machine");
+    const say = (text: string) => this.say(text);
+    const runtime = await downloaded("llama-" + RUNTIME, [{ url: `https://github.com/ggml-org/llama.cpp/releases/download/${RUNTIME}/llama-${RUNTIME}-bin-${archive}`, sha256: sha256! }], this.tools, say);
+    const model = await downloaded("model-" + MODEL.sha256.slice(0, 12), [MODEL], this.tools, say);
+    const [program] = globSync("**/llama-server{,.exe}", { cwd: runtime });
+    if (!program) throw new Error("llama.cpp came without its server");
+    const key = randomBytes(16).toString("hex");
+    const child = this.child = spawn(join(runtime, program), ["-m", join(model, MODEL.url.split("/").at(-1)!), "--host", "127.0.0.1", "--port", "0", "-c", "4096", "-np", "1", "-ngl", "0", "-t", String(Math.max(1, Math.min(8, availableParallelism() >> 1))), "--no-webui", "--slot-save-path", this.scratch],
+      { stdio: ["ignore", "pipe", "pipe"], windowsHide: true, env: { ...process.env, LLAMA_API_KEY: key } });
+    const port = await new Promise<string>((done, fail) => {
+      let said = "";
+      const hear = (d: Buffer) => { said = (said + d).slice(-4000); const at = /listening on http:\/\/[^\s:]+:(\d+)/.exec(said); if (at) done(at[1]!); };
+      child.stdout!.on("data", hear);
+      child.stderr!.on("data", hear);
+      child.on("error", fail);
+      child.on("exit", (code) => { if (this.child === child) this.up = undefined; fail(new Error("llama.cpp ended (" + code + "): " + said.trim().split("\n").at(-1)?.slice(0, 200))); });
+    });
+    const post: Up["post"] = async (path, body) => {
+      const response = await fetch("http://127.0.0.1:" + port + path, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + key }, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000) });
+      if (!response.ok) throw new Error("llama.cpp answers " + response.status);
+      return response.json();
+    };
+    // Everything up to the question is the same each time: read once, then restored from a file, which takes 5 ms.
+    const { prompt } = await post("/apply-template", { messages: [
+      { role: "system", content: "You write realistic sample data for a component's preview, as JSON. Invent varied, believable values, as they would show in a finished app. Never repeat the name of the component or of a field." },
+      ...EXAMPLES.flatMap(([n, t, data]) => [{ role: "user", content: question(n, t) }, { role: "assistant", content: JSON.stringify(data) }]), { role: "user", content: "QUESTION" },
+    ] });
+    const [before, after] = prompt.split("QUESTION");
+    await post("/completion", { prompt: before, n_predict: 0, id_slot: 0, cache_prompt: true });
+    await post("/slots/0?action=save", { filename: PROMPT });
+    return { post, before, after };
+  }
+}

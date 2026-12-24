@@ -13,6 +13,7 @@ export const activate = (context: vscode.ExtensionContext) => {
   const clients = new Map<string, Client>();
   const stop = () => { for (const c of clients.values()) c.dispose(); clients.clear(); };
   const tools = context.globalStorageUri.fsPath;
+  const mockEnv = (): Record<string, string> => (vscode.workspace.getConfiguration("schaukasten").get("sampleDataModel") ? { SCHAUKASTEN_MOCK: "1" } : {});
   const chromeEnv = (): Record<string, string> => { const chrome = vscode.workspace.getConfiguration("schaukasten").get<string>("chrome"); return chrome ? { SCHAUKASTEN_CHROME: chrome } : {}; };
   const clientOf = (file: string) => {
     const project = projectOf(file);
@@ -22,7 +23,7 @@ export const activate = (context: vscode.ExtensionContext) => {
       const mine: Client = (client = new Client({
         project, sidecar: context.asAbsolutePath("dist/sidecar.js"), tools,
         // For when it is VS Code's own executable that runs it.
-        env: { ELECTRON_RUN_AS_NODE: "1", ...chromeEnv() },
+        env: { ELECTRON_RUN_AS_NODE: "1", ...chromeEnv(), ...mockEnv() },
         log: (line) => log.info(line),
         exited: () => { if (clients.get(project) === mine) clients.delete(project); panel.exited(mine); },
         panel: (p) => panel.show(mine, p),
@@ -63,12 +64,13 @@ export const activate = (context: vscode.ExtensionContext) => {
     vscode.commands.registerCommand("schaukasten.open", panel.open),
     vscode.commands.registerCommand("schaukasten.restart", () => {
       stop();
-      // From nothing: without the bundled dependencies that are kept, too.
-      try { for (const f of readdirSync(tools)) if (f.startsWith("deps-")) rmSync(join(tools, f), { recursive: true, force: true }); } catch {}
+      // From nothing: without the bundled dependencies and the sample data that are kept, too.
+      try { for (const f of readdirSync(tools)) if (/^(deps|mock)-/.test(f)) rmSync(join(tools, f), { recursive: true, force: true }); } catch {}
       opened(vscode.window.activeTextEditor);
     }),
     vscode.commands.registerCommand("schaukasten.prompt", copyPrompt),
     vscode.commands.registerCommand("schaukasten.log", () => log.show()),
+    vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration("schaukasten")) { stop(); opened(vscode.window.activeTextEditor); } }),
     vscode.window.onDidChangeActiveTextEditor(opened),
     vscode.languages.registerHoverProvider(LANGUAGES, {
       async provideHover(document, position) {

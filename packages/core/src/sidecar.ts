@@ -16,7 +16,7 @@ const send = (...of: Parameters<typeof encode>) => { write(encode(...of)); };
 const say = (...words: unknown[]) => send({ kind: "log", message: (performance.now() - began).toFixed(0).padStart(6) + " " + words.join(" ") });
 process.on("unhandledRejection", (e) => say("unhandled", e));
 
-const host = new Host({ dir, tools, say });
+const host = new Host({ dir, tools, say, mock: !!process.env.SCHAUKASTEN_MOCK });
 let page: Page, begun: Promise<void> | undefined;
 const start = (file: string) => (begun ??= (async () => {
   await host.start([file], { watch: true });
@@ -33,6 +33,8 @@ type Shown = { name: string; width: number; height: number; image: Buffer };
 const frames = new Map<string, Shown>();
 let later: NodeJS.Timeout;
 host.onChange = () => { frames.clear(); clearTimeout(later); if (paneled) later = setTimeout(() => panel().catch(say), 30); };
+// After what is being drawn without it.
+if (host.mock) host.mock.onNew = () => { exclusive(async () => { frames.clear(); if (paneled) panel().catch(say); }); };
 host.onGone = (why) => { say(why); setTimeout(quit, 100); };
 // The next hover starts another process, with the setup as it is then.
 host.onSetup = () => { exclusive(async () => { say("the setup changed"); quit(); }); };

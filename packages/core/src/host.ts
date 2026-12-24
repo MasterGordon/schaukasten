@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, served, slash } from "./path.ts";
 import { Worker } from "node:worker_threads";
 import { Browser, type Page } from "./browser.ts";
+import { Mock } from "./mock.ts";
 import { attributes, FOLDER, globalStyles, loadConfig, viteOf, type Config } from "./project.ts";
 import { exportsOf, type Found, type Usage } from "./source.ts";
 import type { Component } from "./types.ts";
@@ -50,7 +51,7 @@ const families = (file: string, code: string) => {
   const hooks = [...code.matchAll(/\buse[A-Z]\w*(?=\s*[<(])(?:(?<=useState|useReducer)[^\n]{0,80})?/g)].map((m) => m[0]).join();
   return names.size ? `\n;window.__family?.(${JSON.stringify(file)}, ${JSON.stringify(hooks)}, { ${[...names].map((n) => `${n}: typeof ${n} === "undefined" ? 0 : ${n}`).join(", ")} });` : "";
 };
-export type Options = { dir: string; tools?: string; say?: (...words: unknown[]) => void };
+export type Options = { dir: string; tools?: string; /** Sample data from a small language model, fetched into the folder for tools. */ mock?: boolean; say?: (...words: unknown[]) => void };
 
 export class Host {
   readonly dir: string;
@@ -84,10 +85,13 @@ export class Host {
   private keeping?: NodeJS.Timeout;
   private missing = new WeakMap<Page, string[]>();
 
-  constructor({ dir, tools, say = () => {} }: Options) {
+  readonly mock?: Mock;
+
+  constructor({ dir, tools, mock, say = () => {} }: Options) {
     this.dir = dir = resolve(dir);
     this.say = say;
     this.tools = tools;
+    if (mock && tools) { this.mock = new Mock(tools, this.scratch, say); this.mock.ready(); }
     // The project's configs and plugins look for their files from here.
     process.chdir(dir);
     // Rolldown's allocator keeps what bundling took unless told to give it back.
@@ -326,8 +330,9 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
         if (choices.length) p.choices = [...new Set(choices)];
       }
     if (label === "default") label = [...exportsOf(source)].find(([, as]) => as === "default")?.[0] ?? label;
+    const mock = component && (usage || !fixture) ? await this.mock?.of(label, component) : undefined;
     return {
-      file, url: this.stamped(url), name, label, usage, values: usage && this.values(usage), component,
+      file, url: this.stamped(url), name, label, usage, mock, values: usage && this.values(usage), component,
       styles: this.globals.filter((g) => g.what === "style").map((g) => this.stamped(g.url)).filter((u) => u.includes("?t=")),
       play: /from "(motion|framer-motion)/.test(source) && /\banimate\(/.test(source) && /onClick/.test(source),
     };
