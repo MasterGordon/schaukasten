@@ -12,7 +12,7 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; pad
 header b { margin-right: auto; }
 label { display: flex; align-items: center; gap: 4px; }
 select { background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border: 1px solid var(--vscode-dropdown-border); }
-#why { margin: 0; padding: 6px 10px; background: var(--vscode-inputValidation-errorBackground); }
+#why { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40%; overflow: auto; flex-shrink: 0; padding: 6px 10px; background: var(--vscode-inputValidation-errorBackground); }
 input:not([type=checkbox]) { width: 9em; padding: 1px 4px; font: inherit; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border, var(--vscode-dropdown-border)); }
 input::placeholder { color: var(--vscode-input-placeholderForeground); }
 main { flex: 1; position: relative; overflow: hidden; }
@@ -29,7 +29,9 @@ const editor = acquireVsCodeApi(), $ = (id) => document.getElementById(id), fram
 const state = { theme: "", width: "", picked: {}, ...editor.getState() };
 let got, loaded = false, sent, slow, tried, failed;
 const key = (of = got) => of?.ask && of.ask.file + " " + of.ask.name;
-const why = (text, setup) => { $("why").hidden = !text; $("why").firstElementChild.textContent = text ?? ""; $("prompt").hidden = !setup; };
+// While a file is being written its errors are only those of half a word: held back until it is saved.
+let unsaved = false, held;
+const why = (text, setup) => { held = text && [text, setup]; if (unsaved) text = undefined; $("why").hidden = !text; $("why").firstElementChild.textContent = text ?? ""; $("prompt").hidden = !setup; };
 const show = () => {
   // Light like the hover, not what the editor is.
   frame.style.colorScheme = state.theme || "light";
@@ -38,6 +40,7 @@ const show = () => {
   // The same again would only lose what was typed and opened in it.
   if (text === sent) return;
   sent = text;
+  if (unsaved) held = undefined;
   clearTimeout(slow);
   slow = setTimeout(() => { frame.style.opacity = 0.4; }, 150);
   frame.contentWindow.postMessage(ask, new URL(frame.src).origin);
@@ -98,14 +101,18 @@ addEventListener("message", ({ source, data }) => {
     if (data.controls && now !== drawn) { drawn = now; controls(data.controls); }
     return why({ ok: undefined, error: data.message, broke: data.message, unloaded: data.message, empty: "It renders nothing that can be seen.", skip: "This is not a component." }[data.status], data.status === "error");
   }
+  const saved = unsaved && data.unsaved === false, before = got, asked = sent;
+  unsaved = data.unsaved ?? unsaved;
+  if (unsaved) $("why").hidden = true;
   if (data.error) { clearTimeout(slow); frame.style.opacity = ""; return why(data.error, failed === "error"); }
   if (!data.ask) return;
   if (!data.reload) failed = undefined;
-  const before = got;
   got = data;
   $("name").textContent = data.ask.label;
   if (key(before) !== key()) { wide = 0; fit(); drawn = undefined; $("controls").replaceChildren(); }
   if (data.reload || before?.address !== data.address) load(); else show();
+  // Nothing new to try: what was held back is still so.
+  if (saved && held && sent === asked) why(...held);
 });
 editor.postMessage("ready");
 </script></body></html>`;
@@ -125,7 +132,7 @@ export const createPanel = (clientOf: (file: string) => Client | undefined, foll
   const subscriptions = [
     vscode.window.onDidChangeActiveTextEditor((e) => { if (e) soon(); }),
     vscode.window.onDidChangeTextEditorSelection((e) => { if (e.textEditor === vscode.window.activeTextEditor) soon(); }),
-    vscode.workspace.onDidChangeTextDocument((e) => { if (e.document === vscode.window.activeTextEditor?.document) soon(); }),
+    vscode.workspace.onDidChangeTextDocument((e) => { if (e.document !== vscode.window.activeTextEditor?.document) return; if (e.document.isDirty && follows(e.document)) view?.webview.postMessage({ unsaved: true }); soon(); }),
     vscode.workspace.onDidSaveTextDocument(soon),
   ];
   return {
@@ -141,7 +148,8 @@ export const createPanel = (clientOf: (file: string) => Client | undefined, foll
       fine = !p.error;
       // Where the project is on another machine, this forwards the port.
       const address = p.address && (await vscode.env.asExternalUri(vscode.Uri.parse(p.address))).toString(true);
-      view?.webview.postMessage({ ...p, address });
+      const unsaved = vscode.workspace.textDocuments.some((d) => d.isDirty && (d.fileName === file || d.fileName.replaceAll("\\", "/") === p.ask?.file));
+      view?.webview.postMessage({ ...p, address, unsaved });
     },
     /** A process ended, for a new setup say: the next one shows it. One that could not start waits for a change. */
     exited: (from: Client) => { if (from === client) { client = undefined; if (fine) { fine = false; soon(); } } },

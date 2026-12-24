@@ -41,7 +41,7 @@ export const launch = async (project: string, scratch: string, vsix: string, set
   const child = spawn(code, [
     ...dirs, project, "--remote-debugging-port=0", "--password-store=basic", "--use-mock-keychain", "--skip-welcome", "--disable-updates", "--disable-gpu",
     ...(process.platform === "linux" ? ["--ozone-platform=headless"] : []), ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []),
-  ], { stdio: "pipe", env: { ...env, ELECTRON_RUN_AS_NODE: undefined } });
+  ], { stdio: "pipe", env: { ...env, ELECTRON_RUN_AS_NODE: undefined, FORCE_COLOR: "1" } });
   let output = "";
   for (const s of [child.stdout, child.stderr]) s.on("data", (d) => { output += d; });
 

@@ -187,10 +187,17 @@ describe.skipIf(!findCode() || !existsSync(VSIX))("in VS Code", { timeout: 60_00
       await code.replace("the other one", "other", "very");
       await says("the very one");
       await code.replace("the very one", "very", "x}");
+      // Not while it is being written, only once it is saved.
+      await code.sleep(1500);
+      expect(await code.inside("controls", () => document.querySelector<HTMLElement>("#why")!.hidden)).toBe(true);
+      await says("the very one");
+      await code.key("s", process.platform === "darwin" ? 4 : 2);
       expect(await code.until("the reason", 10_000, () => code.inside("controls", () => { const p = document.querySelector<HTMLElement>("#why")!; return !p.hidden && p.innerText; }))).toMatch(/^\S[^\n]+ \(src\/Counter.tsx:5:\d+\)\s*$/);
       await says("the very one");
       await code.key("z", process.platform === "darwin" ? 4 : 2);
       await code.until("no message", 10_000, () => code.inside("controls", () => document.querySelector<HTMLElement>("#why")!.hidden));
+      await code.key("s", process.platform === "darwin" ? 4 : 2);
+      await says("the very one");
       await code.open("src/Counter.tsx", 7);
       await says("one loud 0 busy light");
     });

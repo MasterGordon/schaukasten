@@ -283,6 +283,8 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
     }));
   }
   private tidy(text: string) {
+    // Colors for a terminal: the compiler writes them when the environment asks for them.
+    text = text.replace(/\x1b\[[\d;]*m/g, "");
     // What a transform says over many lines, drawn: its first reason and where.
     const [, rolldown, at] = /^Transform failed[^\n]*\n+\[\w+\] (?:Error: )?([^\n]+)\n[^\n[]*\[ (\S+:\d+:\d+) \]/.exec(text) ?? [];
     const [, where, esbuild] = /^Transform failed[^\n]*\n+(\S+:\d+:\d+): ERROR: ([^\n]+)/.exec(text) ?? [];
