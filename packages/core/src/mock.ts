@@ -132,7 +132,7 @@ export class Mock {
   async of(name: string, component: Component, wait = 500): Promise<unknown> {
     const asked = askedFor(component);
     if (!asked) return;
-    const key = createHash("sha256").update([MODEL.sha256, JSON.stringify(EXAMPLES), name, asked.type].join("\n")).digest("hex").slice(0, 24), at = join(this.tools, MOCKS + key + ".json");
+    const key = createHash("sha256").update([MODEL.sha256, JSON.stringify(EXAMPLES), name, asked.type, JSON.stringify(asked.schema)].join("\n")).digest("hex").slice(0, 24), at = join(this.tools, MOCKS + key + ".json");
     if (!this.known.has(key)) try { this.known.set(key, JSON.parse(readFileSync(at, "utf8"))); } catch {}
     if (this.known.has(key) || this.broken) return this.known.get(key);
     let late = false;
