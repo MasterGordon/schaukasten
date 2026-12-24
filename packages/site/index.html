@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schaukasten: see React components in the VS Code hover</title>
+<meta name="description" content="A VS Code extension that draws a React component when you hover its name, with your project's own styles and your unsaved edits.">
+<meta name="theme-color" content="#17483b">
+<meta property="og:title" content="Schaukasten">
+<meta property="og:description" content="Hover a React component. See it.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://schaukasten.gordon.business/">
+<meta property="og:image" content="https://schaukasten.gordon.business/card.png">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://schaukasten.gordon.business/">
+</head>
+<body>
+<header class="case">
+  <div class="felt">
+    <p class="name"><img src="/icon.svg" alt="" width="34" height="34"> Schaukasten</p>
+    <h1>Hover a React component.<br>See it.</h1>
+    <p class="lead">Schaukasten is a VS Code extension. It draws your components right in the hover, with your project's own styles and the edits you haven't saved yet.</p>
+    <p class="soon" id="get">Coming to the VS Code Marketplace. Until then, try it here: change the code below, then hover again.</p>
+    <div data-example="hover"><noscript>The examples need JavaScript.</noscript></div>
+  </div>
+</header>
+<main>
+  <section>
+    <div class="words">
+      <h2>Keep it open while you work</h2>
+      <p>The side panel shows the component at your cursor, and it's live. Click the stars. Pick a size or lock it. Then change <code>useState(3)</code> or a color in the stylesheet and watch.</p>
+    </div>
+    <div data-example="side"></div>
+  </section>
+  <section>
+    <div class="words">
+      <h2>When a component needs its surroundings</h2>
+      <p>Themes, stores and routers usually live at the top of an app. Without them, some components can't draw. Schaukasten tells you which, and writes a prompt that has your coding agent add what's missing, in its own folder, without touching your code.</p>
+      <p>In one of our test projects an agent went from 23 to 64 of 65 components in under four minutes.</p>
+    </div>
+    <div data-example="setup"></div>
+  </section>
+  <section class="facts">
+    <h2>What happens on your machine</h2>
+    <dl>
+      <div><dt>No stories to write</dt><dd>Sample props come from the component's TypeScript types. A prop with a few fixed values becomes a row of variants.</dd></div>
+      <div><dt>Your project draws it</dt><dd>Its own Vite setup runs, in a Chrome, Edge or Brave without a window. The first hover usually takes under a second, longer in very large projects.</dd></div>
+      <div><dt>Previews have no network</dt><dd>A component can't reach your backend or anyone else's from a preview.</dd></div>
+      <div><dt>Nothing is sent anywhere</dt><dd>There is no account and no telemetry. If your project lacks TypeScript 7 or Vite, they are downloaded once from npm.</dd></div>
+      <div><dt>It stops when you do</dt><dd>After ten minutes without a preview, the process behind it ends.</dd></div>
+      <div><dt>Where it runs</dt><dd>Linux, Windows and remote windows over SSH. macOS should work and is still being tested.</dd></div>
+    </dl>
+  </section>
+</main>
+<footer>
+  <p>A <i lang="de">Schaukasten</i> is the glass case outside a German clubhouse where everyone can see what's going on inside.</p>
+  <p>Free, under the MIT license. The editors on this page are imitations that run entirely in your browser. Visual Studio Code is a trademark of Microsoft, who have nothing to do with this.</p>
+</footer>
+<script type="module" src="/src/main.tsx"></script>
+</body>
+</html>
