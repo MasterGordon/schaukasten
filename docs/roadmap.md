@@ -31,11 +31,11 @@ Done when: BounceImg bounces on a click and a dialog can be opened and closed.
 
 ## 4. Ready for others
 
-- [ ] Windows, with the real type checker, in a virtual machine
+- [x] Windows, with the real type checker: all tests on a Windows 11 PC with Edge and with Brave
 - [ ] macOS: needs a Mac, or the CI workflow on GitHub
-- [ ] Remote (SSH, WSL, containers): hover and panel
-- [ ] Clear messages for: no Chrome, dependencies not installed, no network for the first download
-- [ ] Memory and idle use measured; the process stops when it is not needed
+- [x] Remote: hover and panel over SSH in a container, as root too (WSL and Dev Containers work the same way, not tried)
+- [x] Clear messages for: no Chrome, dependencies not installed, no network for the first download
+- [x] Memory and idle use measured (about 940 MB for minesweeper, hardly any CPU); the process stops after 10 minutes without use
 
 ## 5. Publish
 

@@ -164,8 +164,15 @@ const pointer = async (m: Extract<Request, { op: "pointer" }>) => {
   for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, button: "left", clickCount: 1, ...at });
 };
 
+// It takes most of a gigabyte with Chrome and the type checker: gone when nobody asks for a while, unless the panel shows.
+const IDLE = Number(process.env.SCHAUKASTEN_IDLE ?? 600_000);
+let idle: NodeJS.Timeout;
+const rest = () => { clearTimeout(idle); idle = setTimeout(() => { if (paneled) return rest(); say("not used for a while: stopping"); quit(); }, IDLE); };
+rest();
+
 const lines = createInterface({ input: process.stdin });
 lines.on("line", (line) => {
+  rest();
   const m: Request = JSON.parse(line);
   if ("path" in m && m.path) m.path = slash(m.path);
   if ("edits" in m && m.edits) m.edits = Object.fromEntries(Object.entries(m.edits).map(([f, text]) => [slash(f), text]));

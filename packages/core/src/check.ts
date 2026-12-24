@@ -110,7 +110,7 @@ export const check = async ({ dir: at, tools, only, sample, say = () => {}, prog
     `Served by: ${kind}${dropped.length ? "; plugins left out: " + dropped.join(", ") : ""}.`,
     "Global styles: " + (styles.length ? styles.join(", ") : "none found") + ".",
   ];
-  if (untyped) lines.push(`No types for ${untyped} files (no tsconfig covers them, or there is no TypeScript 7): their components get no props.`);
+  if (untyped) lines.push(`No types for ${untyped} files (${host.untyped ?? "no tsconfig covers them"}): their components get no props.`);
   for (const [why, of] of Map.groupBy(host.problems, (p) => p.why.split("\n")[0]!)) {
     const what = of.map((p) => p.what);
     lines.push(`PROBLEM for every component: ${what.slice(0, 3).join(", ")}${what.length > 3 ? ` and ${what.length - 3} more` : ""} ${what.length > 1 ? "do" : "does"} not load: ${why}`);

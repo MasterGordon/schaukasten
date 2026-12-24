@@ -56,5 +56,5 @@ test("a Chrome that does not run", { timeout: 30_000 }, async () => {
   process.env.SCHAUKASTEN_CHROME = process.execPath; // knows none of the options and ends
   const { ok, text } = await check({ dir: project() });
   expect(ok).toBe(false);
-  expect(text).toMatch(/ ended \(\d+\)$/);
+  expect(text).toMatch(/ ended \(\d+\): .+/);
 });

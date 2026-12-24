@@ -38,8 +38,12 @@ export class Browser {
       "--force-color-profile=srgb", "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
       // A preview never reaches a real backend, on this machine or elsewhere.
       "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
+      // Chrome has no sandbox for root, whom containers often run as, and does not start without this.
+      ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []),
       "--user-data-dir=" + profile, "about:blank",
-    ], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
+    ], { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
+    let said = "";
+    child.stderr!.on("data", (d) => { said = (said + d).slice(-4000); }).on("error", () => {});
     const gone = (why: string) => {
       if (this.gone) return;
       this.gone = new Error(why);
@@ -48,7 +52,11 @@ export class Browser {
       this.onGone();
     };
     child.on("error", (e) => gone(binary + " does not start: " + e.message));
-    child.on("exit", (code, signal) => gone(`${binary} ended (${signal ?? code})`));
+    // What it said last can come after its end.
+    child.on("exit", (code, signal) => setTimeout(() => {
+      const lines = said.split("\n").map((l) => l.replace(/^\[[^\]]*\] ?/, "").trim()).filter(Boolean);
+      gone(`${binary} ended (${signal ?? code})` + (lines.length ? ": " + (lines.find((l) => /sandbox|shared libraries/i.test(l)) ?? lines.at(-1)) : ""));
+    }, 50));
     for (const pipe of [3, 4]) child.stdio[pipe]!.on("error", () => {});
     let parts: Buffer[] = [];
     (child.stdio[4] as any).on("data", (chunk: Buffer) => {

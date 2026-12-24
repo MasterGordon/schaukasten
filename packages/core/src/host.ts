@@ -49,6 +49,8 @@ export class Host {
   readonly overlays = new Map<string, string>();
   /** What every component misses: a global style, the wrapper. */
   problems: { what: string; why: string }[] = [];
+  /** Why there is no type checker, if so. */
+  untyped?: string;
   /** What was served with; set once started. */
   served = { kind: "", dropped: [] as string[], styles: [] as string[] };
   private tools?: string;
@@ -82,7 +84,7 @@ export class Host {
     this.worker = new Worker(new URL(import.meta.url.endsWith(".ts") ? "./types-worker.ts" : "./types-worker.js", import.meta.url), { workerData: { dir, tools } });
     this.worker.on("message", (m) => {
       if (m.say) return say(m.say);
-      if (m.problem) say("types: " + m.problem);
+      if (m.problem) say("types: " + (this.untyped = m.problem));
       this.asks.get(m.id)?.(m.components);
       this.asks.delete(m.id);
     });
