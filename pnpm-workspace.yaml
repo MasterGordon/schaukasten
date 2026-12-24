@@ -14,6 +14,7 @@ catalog:
   typescript: 7.1.2
   vite: ^8.4.6
   vitest: ^5.1.2
+  yaml: ^2.9.1
 
 # Install scripts run only for the packages allowed here. None is needed so far.
 allowBuilds:

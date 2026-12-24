@@ -4,13 +4,13 @@ The goal: published on the VS Code Marketplace and Open VSX. Each step ends with
 
 ## 1. The hover is finished
 
-- [ ] Test what is built but unproven: usages with their own props, unsaved edits, the restart command
-- [ ] Turn those, and the hovers tested by hand so far, into an automated test of the packaged extension
-- [ ] Next.js and webpack projects without Vite: fetch Vite once, like TypeScript
-- [ ] Sample props on TypeScript 7.0
-- [ ] Twenty: a clear message, or the source, when a workspace package its config needs is not built
+- [x] Test what is built but unproven: usages with their own props, unsaved edits, the restart command
+- [x] Turn those, and the hovers tested by hand so far, into an automated test of the packaged extension
+- [x] Next.js and webpack projects without Vite: fetch Vite once, like TypeScript
+- [x] Sample props on TypeScript 7.0
+- [x] Twenty: a clear message, or the source, when a workspace package its config needs is not built
 
-Done when: in minesweeper and each of the nine cloned repos, a hover shows a preview or says what to do.
+Done when: in minesweeper and each of the nine cloned repos, a hover shows a preview or says what to do. All do but components that miss a provider: those name the error only, until step 2 offers the setup.
 
 ## 2. Setup from VS Code
 

@@ -72,11 +72,11 @@ export const launch = async (project: string, scratch: string, vsix: string, set
     for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: name, code: name.length === 1 ? "Key" + name.toUpperCase() : name, windowsVirtualKeyCode: code, modifiers });
   };
   /** Types into the box that opens files and runs commands. */
-  const quick = async (text: string, wanted: string) => {
+  const quick = async (text: string, wanted: string[], ms = 10_000) => {
     await key("p", CTRL);
     await until("the quick input", 5000, () => run(() => document.activeElement?.closest(".quick-input-widget") !== null));
     await send("Input.insertText", { text });
-    await until("an entry for " + text, 10_000, () => run((wanted) => document.querySelector(".quick-input-list .monaco-list-row.focused")?.getAttribute("aria-label")?.includes(wanted), wanted));
+    await until("an entry for " + text, ms, () => run((wanted: string[]) => { const label = document.querySelector(".quick-input-list .monaco-list-row.focused")?.getAttribute("aria-label")?.replaceAll("\\", "/"); return label !== undefined && wanted.every((w) => label.includes(w)); }, wanted));
     await key("Enter");
   };
   /** The middle of a word in the first line shown that has a text. */
@@ -112,20 +112,30 @@ export const launch = async (project: string, scratch: string, vsix: string, set
     return { text: hover.innerText.replaceAll(String.fromCharCode(160), " "), image: { width: Math.round(box.width), height: Math.round(box.height), colors } };
   });
 
+  const log = () => globSync("logs/*/window*/exthost/schaukasten*/*.log", { cwd: user }).map((f) => readFileSync(join(user, f), "utf8")).join("");
+
   return {
     run, send, key, sleep,
-    command: (title: string) => quick(">" + title, title),
-    open: async (file: string) => { await quick(file, file.split("/").at(-1)!); await until(file + " in a tab", 10_000, () => run((name) => document.querySelector(".tab.active")?.textContent?.includes(name), file.split("/").at(-1)!)); },
+    command: (title: string) => quick(">" + title, [title]),
+    open: async (file: string, line?: number) => { await quick(file + (line ? ":" + line : ""), [file.split("/").at(-1)!, file.split("/").slice(0, -1).join("/")], 40_000); await until(file + " in a tab", 10_000, () => run((name) => document.querySelector(".tab.active")?.textContent?.includes(name), file.split("/").at(-1)!)); },
     /** Moves the mouse to a word and waits for the hover to say what is wanted: a picture, unless told otherwise. */
     hover: async (line: string, word: string, wanted: (h: Omit<Hover, "ms">) => boolean = (h) => !!h.image, ms = 20_000): Promise<Hover> => {
       await mouse("mouseMoved", 700, 860);
       await until("the last hover to go", 5000, async () => (await shown()) === undefined);
-      const { x, y } = await place(line, word), began = performance.now();
+      // VS Code asks only who is registered when the mouse arrives, and not again until it leaves the word.
+      await until("the extension to start", 20_000, async () => log() !== "");
+      await place(line, word);
+      const began = performance.now();
       let last: unknown, moved = 0, nudges = 0;
       return until(`a hover on ${word}`, ms, async () => {
         // A move while VS Code is still starting is lost: once more when nothing shows.
         const got = await shown();
-        if (!got && performance.now() - moved > 1500) { moved = performance.now(); await mouse("mouseMoved", x - 3, y); await mouse("mouseMoved", x + (nudges++ % 2), y); }
+        if (!got && performance.now() - moved > 1500) {
+          moved = performance.now();
+          // Where it is now: the editor may still have been scrolling.
+          const { x, y } = await place(line, word);
+          await mouse("mouseMoved", x - 3, y); await mouse("mouseMoved", x + (nudges++ % 2), y);
+        }
         last = got;
         return got && wanted(got) ? { ...got, ms: Math.round(performance.now() - began) } : undefined;
       }).catch(async (e) => { if (env.SCHAUKASTEN_SHOT) writeFileSync(env.SCHAUKASTEN_SHOT, Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); throw new Error(e.message + "; it shows " + JSON.stringify(last)?.slice(0, 500)); });
@@ -136,7 +146,7 @@ export const launch = async (project: string, scratch: string, vsix: string, set
       for (const clickCount of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, x, y, { button: "left", clickCount });
       await send("Input.insertText", { text });
     },
-    log: () => globSync("logs/*/window*/exthost/schaukasten*/*.log", { cwd: user }).map((f) => readFileSync(join(user, f), "utf8")).join(""),
+    log,
     screenshot: async (to: string) => writeFileSync(to, Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")),
     close: async () => {
       const gone = new Promise((done) => child.once("exit", done));

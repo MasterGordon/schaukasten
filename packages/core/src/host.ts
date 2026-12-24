@@ -45,6 +45,7 @@ export class Host {
   problems: { what: string; why: string }[] = [];
   /** What was served with; set once started. */
   served = { kind: "", dropped: [] as string[], styles: [] as string[] };
+  private tools?: string;
   private say: (...words: unknown[]) => void;
   private scratch = mkdtempSync(join(tmpdir(), SCRATCH + process.pid + "-"));
   private browser: Browser;
@@ -63,6 +64,7 @@ export class Host {
   constructor({ dir, tools, say = () => {} }: Options) {
     this.dir = dir = resolve(dir);
     this.say = say;
+    this.tools = tools;
     // The project's configs and plugins look for their files from here.
     process.chdir(dir);
     // Rolldown's allocator keeps what bundling took unless told to give it back.
@@ -89,7 +91,7 @@ export class Host {
   /** Serves the project. entries: files whose dependencies are bundled at once; what others import is found when they show. */
   async start(entries: string[], { watch = false, sources = entries } = {}) {
     const config = await this.config;
-    const { vite, kind, dropped, config: base } = await viteOf(this.dir, config, sources.map((f) => relative(this.dir, f)));
+    const { vite, kind, dropped, config: base } = await viteOf(this.dir, config, sources.map((f) => relative(this.dir, f)), this.tools, this.say);
     this.say("vite config");
     setTimeout(() => { try { sweep(); } catch {} }, 5000).unref();
     this.root = resolve(this.dir, base.root ?? ".");
@@ -113,8 +115,7 @@ export class Host {
     })).catch((e: Error) => { throw new Error("Vite does not start: " + e.message); });
     await this.server.listen(0);
     this.address = "http://127.0.0.1:" + this.server.httpServer.address().port;
-    this.say("vite");
-    if (watch) for (const event of ["change", "add", "unlink"]) this.server.watcher.on(event, (at: string) => { const f = slash(at); this.overlays.delete(f); this.changed(f); this.onChange(f); });
+    this.say("vite");    if (watch) for (const event of ["change", "add", "unlink"]) this.server.watcher.on(event, (at: string) => { const f = slash(at); this.overlays.delete(f); this.changed(f); this.onChange(f); });
   }
   /** A file changed on disk. */
   onChange = (_file: string) => {};

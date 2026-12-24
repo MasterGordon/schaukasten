@@ -32,7 +32,8 @@
   "scripts": {
     "build": "tsdown",
     "typecheck": "tsc",
-    "test": "vitest run"
+    "test": "vitest run",
+    "fetched": "node scripts/fetched.ts"
   },
   "dependencies": {
     "typescript": "catalog:",
@@ -46,6 +47,7 @@
     "react-dom": "catalog:",
     "react-dom-18": "catalog:",
     "tsdown": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "yaml": "catalog:"
   }
 }

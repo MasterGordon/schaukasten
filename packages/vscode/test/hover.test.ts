@@ -24,6 +24,7 @@ export const Page = () => (
 );
 `,
   "src/Plain.jsx": 'export function Plain() {\n  return <div style={{ width: 120, height: 60, background: "#0f0" }} />;\n}\n',
+  "src/Late.tsx": 'import { useEffect, useState } from "react";\nlet data = "";\nsetTimeout(() => { data = "here"; }, 700);\nexport const Late = () => {\n  const [got, set] = useState(data);\n  useEffect(() => { const t = setInterval(() => set(data), 20); return () => clearInterval(t); }, []);\n  return got ? <div style={{ width: 120, height: 60, background: "blue" }} /> : null;\n};\nexport const Never = () => null;\n',
   "src/Broken.tsx": 'export const Broken = () => { throw new Error("no such luck"); };\n',
 };
 const has = (h: { image?: { colors: Record<string, number> } }, color: string) => (h.image?.colors[color] ?? 0) > 0.15;
@@ -70,6 +71,11 @@ describe.skipIf(!findCode() || !existsSync(VSIX))("in VS Code", { timeout: 60_00
   test("JavaScript", async () => {
     await code.open("src/Plain.jsx");
     expect(has(await code.hover("function Plain", "Plain"), "#0f0")).toBe(true);
+  });
+  test("one whose data comes late, and one that shows nothing", async () => {
+    await code.open("src/Late.tsx");
+    expect(has(await code.hover("const Late", "Late", (h) => !!h.image || h.text.includes("No preview")), "#00f")).toBe(true);
+    await code.hover("const Never", "Never", (h) => h.text.includes("No preview: it renders nothing that can be seen"));
   });
   test("a component that fails says why", async () => {
     await code.open("src/Broken.tsx");

@@ -1,9 +1,11 @@
 // What a project is: its Vite, its config without what a preview must not run, its global styles, its components.
 import { execFileSync } from "node:child_process";
-import { existsSync, globSync } from "node:fs";
+import { existsSync, globSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve, slash } from "./path.ts";
 import { pathToFileURL } from "node:url";
+import { fetched } from "./fetch.ts";
+import { VITE } from "./fetched.ts";
 import { nextShims, paths, typeExports, unbuilt } from "./plugins.ts";
 import { aliased, read, resolveFrom, upwards } from "./tsconfig.ts";
 
@@ -87,8 +89,17 @@ const esm = (require: NodeJS.Require, name: string) => {
   return join(dirname(manifest), pick(exports?.["."] ?? exports) ?? module ?? main);
 };
 
+/** Why a vite.config does not load, and what to do if it needs something of the workspace that is not built. */
+const whyConfig = (message: string) => {
+  const first = message.split("\n")[0]!;
+  const [, home, name] = /Cannot find (?:module|package) '([^']*[\\/]node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/']+))/.exec(first) ?? [];
+  const mine = home && existsSync(home) && !realpathSync(home).includes("node_modules");
+  return mine ? `vite.config needs ${slash(name!)}, a package of this workspace that is not built: build it first` : "vite.config does not load: " + first;
+};
+
 /** Vite and the config to serve the project with. */
-export const viteOf = async (dir: string, config: Config, sources: string[]) => {
+export const viteOf = async (dir: string, config: Config, sources: string[], tools?: string, say?: (text: string) => void) => {
+  const viteFrom = async (at: string) => import(pathToFileURL(esm(createRequire(join(at, "package.json")), "vite")).href);
   const file = ["ts", "mts", "js", "mjs", "cts", "cjs"].map((e) => join(dir, "vite.config." + e)).find((f) => existsSync(f));
   let vite: any, kind = "";
   if (file) {
@@ -100,15 +111,15 @@ export const viteOf = async (dir: string, config: Config, sources: string[]) => 
     if (!vite?.createServer) throw new Error("vite.config found, but vite is not installed in " + dir + ": install the project's dependencies first");
   } else {
     // One installed in the workspace fits its other tools (an old sass, say).
-    try { vite = await import(pathToFileURL(esm(createRequire(join(dir, "package.json")), "vite")).href); } catch {}
+    try { vite = await viteFrom(dir); } catch {}
     const theirs = !!vite?.createServer;
-    if (!theirs) vite = await import("vite").catch(() => { throw new Error("this project has no Vite; add it to its dev dependencies to see previews"); });
+    if (!theirs) vite = await viteFrom(import.meta.dirname).catch(async (e) => { if (!tools) throw e; return viteFrom(await fetched("Vite", VITE, tools, say)); });
     kind = "no vite.config, so plain Vite " + vite.version + (theirs ? " of the workspace" : " that Schaukasten brings");
   }
   let own: any = {};
   let dropped: string[] = [];
   if (file) {
-    const loaded = await vite.loadConfigFromFile({ command: "serve", mode: "development" }, file, dir, "silent");
+    const loaded = await vite.loadConfigFromFile({ command: "serve", mode: "development" }, file, dir, "silent").catch((e: Error) => { throw new Error(whyConfig(e.message)); });
     own = loaded?.config ?? {};
     const all = await flat(own.plugins);
     const out = (p: any) => DROP.test(p.name ?? "") || config.dropPlugins?.some((d) => p.name?.includes(d)) || p.apply === "build";

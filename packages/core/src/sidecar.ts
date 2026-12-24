@@ -23,7 +23,11 @@ const start = (file: string) => (begun ??= (async () => {
   page = await host.page();
   for (const p of host.problems) say("problem:", p.what, p.why.split("\n")[0]);
   say("ready");
-})());
+})().catch((e) => {
+  // Not kept: the next hover starts another process, by then with what was missing. What is being fetched is finished first.
+  host.typesOf(file).finally(() => setTimeout(quit, 100));
+  throw e;
+}));
 
 type Shown = { name: string; width: number; height: number; image: Buffer };
 const frames = new Map<string, Shown>();
@@ -46,7 +50,9 @@ const render = async (found: Found, size: Size): Promise<{ shown: Shown; data: s
     page = at.hung ? await host.page(page) : (await host.reload(page), page);
     if (!at.hung) at = await host.show(page, found);
   }
-  if (at.status !== "ok") return { error: at.status === "error" ? at.message : undefined };
+  // Data that took its time while everything started.
+  if (at.status === "empty") at = await host.show(page, found);
+  if (at.status !== "ok") return { error: at.status === "error" ? at.message : at.status === "empty" ? "it renders nothing that can be seen" : undefined };
   fit = Math.min(1, size.maxWidth / at.width, size.maxHeight / at.height);
   clip = at;
   scale = fit * size.scale;
@@ -64,17 +70,19 @@ const show = async (ask: Extract<Request, { op: "show" }>) => {
   const t = performance.now();
   if (ask.text !== undefined && host.edited(ask.path, ask.text)) frames.clear();
   const found = find(ask.path, ask.text ?? host.sourceOf(ask.path), ask.line, ask.column);
+  const told = (what: string) => say("show", found?.name ?? "nothing", (performance.now() - t).toFixed(0) + " ms" + what);
   if (!found) return send({ kind: "none", id: ask.id });
   const as = key(found, ask), cached = frames.get(as);
-  if (cached) frame(ask.id, cached);
+  if (cached) { frame(ask.id, cached); told(", kept"); }
   if (cached && !ask.live) return;
   host.typesOf(found.file);
   await start(found.file);
   await exclusive(async () => {
-    if (current !== ask.id) return;
+    if (current !== ask.id) return told(", no longer asked for");
     const got = await render(found, ask);
+    if (!("shown" in got)) told(": " + (got.error ?? "not a component"));
     if (!("shown" in got)) return got.error ? send({ kind: "error", id: ask.id, name: found.name, message: got.error }) : send({ kind: "none", id: ask.id });
-    say("show", found.name, (performance.now() - t).toFixed(0) + " ms");
+    told("");
     if (!cached?.image.equals(got.shown.image)) frame(ask.id, got.shown);
     if (ask.live) play(ask.id, got.data, got.shown, as);
   });

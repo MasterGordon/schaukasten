@@ -1,8 +1,20 @@
 // Starts a sidecar and talks to it. Nothing here knows an editor, and nothing heavy is imported.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { decoder, type Header, type Size } from "./protocol.ts";
+
+/** The project a file is shown by: the nearest folder above it with a setup in .schaukasten, else its package. */
+export const projectOf = (file: string) => {
+  let own: string | undefined;
+  for (let dir = dirname(file); dir !== dirname(dir); dir = dirname(dir)) {
+    // One with nothing but the check's pictures sets nothing up.
+    if (["config.ts", "setup.ts", "wrapper.tsx", "fixtures"].some((f) => existsSync(join(dir, ".schaukasten", f)))) return dir;
+    if (existsSync(join(dir, "package.json"))) own ??= dir;
+    if (existsSync(join(dir, ".git"))) break;
+  }
+  return own;
+};
 
 let node: string | undefined;
 /** The user's own Node if it is new enough, else what runs this. Native modules a project's Vite plugins load, such as

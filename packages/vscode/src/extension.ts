@@ -1,23 +1,16 @@
-import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
 import * as vscode from "vscode";
-import { Client, findNode } from "@schaukasten/core/client";
+import { Client, findNode, projectOf } from "@schaukasten/core/client";
 
 // VS Code cuts a hover's text at 100,000 characters, and the picture is part of it: 4 for every 3 bytes.
 const SIZE = { maxWidth: 480, maxHeight: 280, scale: 2, maxBytes: 70_000 };
 const LANGUAGES = [{ language: "typescriptreact", scheme: "file" }, { language: "javascriptreact", scheme: "file" }];
-
-/** The package a file belongs to. */
-const packageOf = (file: string) => {
-  for (let dir = dirname(file); dir !== dirname(dir); dir = dirname(dir)) if (existsSync(join(dir, "package.json"))) return dir;
-};
 
 export const activate = (context: vscode.ExtensionContext) => {
   const log = vscode.window.createOutputChannel("Schaukasten", { log: true });
   const clients = new Map<string, Client>();
   const stop = () => { for (const c of clients.values()) c.dispose(); clients.clear(); };
   const clientOf = (file: string) => {
-    const project = packageOf(file);
+    const project = projectOf(file);
     if (!project) return;
     let client = clients.get(project);
     if (!client) {
