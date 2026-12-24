@@ -189,3 +189,4 @@ const quit = () => process.exit(0);
 lines.on("close", quit);
 process.on("SIGTERM", quit);
 process.on("SIGINT", quit);
+process.on("SIGHUP", quit);

@@ -1,4 +1,5 @@
 // What a component takes, read from the TypeScript 7 (native) checker: a small recipe for a value of each prop.
+import { readFileSync } from "node:fs";
 import type * as Sync from "typescript/sync";
 
 export type Recipe =
@@ -15,6 +16,7 @@ export type Recipe =
   | { k: "none" };
 
 export type Prop = { name: string; optional: boolean; recipe: Recipe; choices?: (string | number)[]; type: string };
+export type Change = { changed?: string[]; created?: string[]; deleted?: string[]; unsaved: Record<string, string> };
 export type Component = { name: string; props: Prop[]; children: boolean };
 
 let SymbolFlags: typeof Sync.SymbolFlags, TypeFlags: typeof Sync.TypeFlags, API: typeof Sync.API;
@@ -30,6 +32,7 @@ export class Types {
   left = 0;
   /** The objects around the one looked at: a tree's nodes end where they repeat. */
   private around: string[] = [];
+  private given = new Set<string>();
   constructor(root: string, config: string) {
     this.root = root;
     this.config = config;
@@ -39,8 +42,13 @@ export class Types {
   get project() {
     return this.snapshot.getConfiguredProject(this.config) ?? this.snapshot.getProjects()[0];
   }
-  changed(files: string[]) {
-    const next = this.snapshot.update({ fileNotifications: { changed: files } });
+  /** Files that changed, came or went, and the text of those not saved. */
+  changed(what: Change) {
+    const { unsaved, ...fileNotifications } = what;
+    // It keeps the text it was once given, also when it is no longer given: from then on what the file says.
+    for (const f of Object.keys(unsaved)) this.given.add(f);
+    const files = Object.fromEntries([...this.given].flatMap((f) => { try { return [[f, unsaved[f] ?? readFileSync(f, "utf8")]]; } catch { return []; } }));
+    const next = this.snapshot.update({ /* Opened again: else it does not see that files came. */ openProjects: [this.config], fileNotifications, fileSystem: { kind: "layer", files } });
     this.snapshot.dispose();
     this.snapshot = next;
   }

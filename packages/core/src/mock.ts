@@ -44,10 +44,10 @@ export const askedFor = (component: Component): Asked | undefined => {
       const item = recipe.of && of(name, recipe.of, times * 3, depth);
       return item && { schema: { type: "array", items: item.schema, minItems: 3, maxItems: 3 }, type: item.type + "[]" };
     }
-    const text = recipe.k === "str" && !CODE.test(name) && !MADE.test(name), amount = recipe.k === "num" && AMOUNT.test(name);
+    const text = recipe.k === "str" && !CODE.test(name) && !MADE.test(name), rating = recipe.k === "num" && /rating|score|stars$/i.test(name), amount = rating || (recipe.k === "num" && AMOUNT.test(name));
     if ((!text && !amount) || left < times) return;
     left -= times;
-    return amount ? { schema: { type: "integer", minimum: 1, maximum: 999 }, type: "number" } : { schema: { type: "string", minLength: 2, maxLength: LONG.test(name) ? 120 : 40 }, type: "string" };
+    return amount ? { schema: { type: "integer", minimum: 1, maximum: rating ? 5 : 999 }, type: "number" } : { schema: { type: "string", minLength: 2, maxLength: LONG.test(name) ? 120 : 40 }, type: "string" };
   };
   const parts = component.props.flatMap((p) => { const got = p.optional || p.choices ? undefined : of(p.name, p.recipe, 1); return got ? [[p.name, got] as const] : []; });
   return parts.length ? record(parts) : undefined;
@@ -59,11 +59,16 @@ const record = (parts: (readonly [string, Asked])[]): Asked => ({
 
 const EXAMPLES: [string, string, unknown][] = [
   ["Avatar", "{ name: string }", { name: "Nadia Petrov" }],
+  ["EventTeaser", "{ eventName: string; venue: string; city: string; rating: number }", { eventName: "Autumn Jazz Night", venue: "Riverside Hall", city: "Portland", rating: 4 }],
+  ["SectionHeader", "{ title: string; subtitle: string }", { title: "Plan your week", subtitle: "Three small steps, every Monday morning" }],
+  ["CompanyRow", "{ companyName: string; country: string; employees: number }", { companyName: "Harbor & Pine", country: "Norway", employees: 240 }],
   ["TeamList", "{ heading: string; members: { name: string; role: string }[] }", { heading: "Who you will work with", members: [{ name: "Priya Raman", role: "Product designer" }, { name: "Tomás Ortega", role: "Backend engineer" }, { name: "Hannah Weiss", role: "Support lead" }] }],
   ["ProductCard", "{ product: { title: string; description: string; tags: string[]; price: number } }", { product: { title: "Walnut desk lamp", description: "Warm light for late evenings, with a dimmer in the foot.", tags: ["Lighting", "Handmade", "New"], price: 84 } }],
-  ["Dropdown", "{ label: string; options: { label: string }[] }", { label: "Sort by", options: [{ label: "Newest first" }, { label: "Price" }, { label: "Most popular" }] }],
+  ["Dropdown", "{ label: string; options: { label: string }[] }", { label: "Sort by", options: [{ label: "Distance" }, { label: "Price" }, { label: "Opening hours" }] }],
 ];
 const question = (name: string, type: string) => "Component: " + name + "\ntype Props = " + type;
+const GUARD = `const c = require("child_process").spawn(process.argv[1], process.argv.slice(2), { stdio: ["ignore", "inherit", "inherit"], windowsHide: true });
+process.stdin.resume().on("close", () => c.kill()); c.on("error", (e) => { console.error(e.message); process.exit(1); }); c.on("exit", (code) => process.exit(code ?? 1));`;
 const PROMPT = "prompt.bin";
 type Up = { post: (path: string, body: object) => Promise<any>; before: string; after: string };
 
@@ -92,7 +97,6 @@ export class Mock {
     this.tools = tools;
     this.scratch = scratch;
     this.say = say;
-    process.on("exit", () => this.child?.kill());
   }
   /** Fetches what is missing and reads the fixed part of the prompt, before the first component asks. */
   ready() { this.turn = this.turn.then(() => this.running()).then(() => this.rest(), (e) => this.fail(e)); }
@@ -105,13 +109,13 @@ export class Mock {
   /** It takes a third of a gigabyte: gone after a minute without a question. */
   private rest() {
     clearTimeout(this.idle);
-    this.idle = setTimeout(() => { this.up = undefined; this.child?.kill(); }, 60_000).unref();
+    this.idle = setTimeout(() => { this.up = undefined; this.child?.stdin!.end(); }, 60_000).unref();
   }
   /** Data for a component's props, by prop: at once when known, else after a short wait or not at all; then onNew says when. */
   async of(name: string, component: Component, wait = 500): Promise<unknown> {
     const asked = askedFor(component);
     if (!asked) return;
-    const key = createHash("sha256").update([MODEL.sha256, name, asked.type].join("\n")).digest("hex").slice(0, 24), at = join(this.tools, MOCKS + key + ".json");
+    const key = createHash("sha256").update([MODEL.sha256, JSON.stringify(EXAMPLES), name, asked.type].join("\n")).digest("hex").slice(0, 24), at = join(this.tools, MOCKS + key + ".json");
     if (!this.known.has(key)) try { this.known.set(key, JSON.parse(readFileSync(at, "utf8"))); } catch {}
     if (this.known.has(key) || this.broken) return this.known.get(key);
     let late = false;
@@ -152,8 +156,10 @@ export class Mock {
     const [program] = globSync("**/llama-server{,.exe}", { cwd: runtime });
     if (!program) throw new Error("llama.cpp came without its server");
     const key = randomBytes(16).toString("hex");
-    const child = this.child = spawn(join(runtime, program), ["-m", join(model, MODEL.url.split("/").at(-1)!), "--host", "127.0.0.1", "--port", "0", "-c", "4096", "-np", "1", "-ngl", "0", "-t", String(Math.max(1, Math.min(8, availableParallelism() >> 1))), "--no-webui", "--slot-save-path", this.scratch],
-      { stdio: ["ignore", "pipe", "pipe"], windowsHide: true, env: { ...process.env, LLAMA_API_KEY: key } });
+    // Behind a small process that ends it when this one is gone, however that ended: a window that closes may kill this one unasked.
+    const child = this.child = spawn(process.execPath, ["-e", GUARD, join(runtime, program), "-m", join(model, MODEL.url.split("/").at(-1)!), "--host", "127.0.0.1", "--port", "0", "-c", "4096", "-np", "1", "-ngl", "0", "-t", String(Math.max(1, Math.min(8, availableParallelism() >> 1))), "--no-webui", "--slot-save-path", this.scratch],
+      { stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32", windowsHide: true, env: { ...process.env, LLAMA_API_KEY: key, ELECTRON_RUN_AS_NODE: "1" } });
+    child.stdin!.on("error", () => {});
     const port = await new Promise<string>((done, fail) => {
       let said = "";
       const hear = (d: Buffer) => { said = (said + d).slice(-4000); const at = /listening on http:\/\/[^\s:]+:(\d+)/.exec(said); if (at) done(at[1]!); };

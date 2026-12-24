@@ -149,7 +149,7 @@ export class Host {
     await this.server.listen();
     this.address = "http://127.0.0.1:" + this.server.httpServer.address().port;
     this.say("vite");    if (watch) this.server.watcher.add(join(this.dir, FOLDER));
-    if (watch) for (const event of ["change", "add", "unlink"]) this.server.watcher.on(event, (at: string) => { const f = slash(at); this.overlays.delete(f); this.changed(f); this.onChange(f); if (own.some((o) => f === o)) this.onSetup(); });
+    if (watch) for (const event of ["change", "add", "unlink"]) this.server.watcher.on(event, (at: string) => { const f = slash(at); this.overlays.delete(f); this.changed(f, event); this.onChange(f); if (own.some((o) => f === o)) this.onSetup(); });
   }
   private bundled() { try { return readFileSync(join(this.scratch, "vite/deps/_metadata.json"), "utf8"); } catch { return ""; } }
   /** Keeps the bundled dependencies for the next process, once there was nothing new for a while. */
@@ -242,11 +242,11 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
     for (const f of files) this.changed(f);
     return files.size > 0;
   }
-  private changed(file: string) {
+  private changed(file: string, how = "change") {
     this.stale(file);
     if (!/\.[jt]sx?$/.test(file)) return;
     this.typed.clear();
-    this.worker.postMessage({ changed: [file] });
+    this.worker.postMessage({ change: { [{ add: "created", unlink: "deleted" }[how] ?? "changed"]: [file], unsaved: Object.fromEntries(this.overlays) } });
     for (const g of this.globals) if (g.what === "style") this.stale(g.target);
   }
   private stale(file: string) {
