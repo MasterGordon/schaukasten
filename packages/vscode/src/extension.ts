@@ -1,4 +1,5 @@
-import { basename } from "node:path";
+import { readdirSync, rmSync } from "node:fs";
+import { basename, join } from "node:path";
 import * as vscode from "vscode";
 import { Client, findNode, projectOf, setup } from "@schaukasten/core/client";
 import { createPanel } from "./panel.ts";
@@ -60,7 +61,12 @@ export const activate = (context: vscode.ExtensionContext) => {
   context.subscriptions.push(
     log, { dispose: stop }, panel,
     vscode.commands.registerCommand("schaukasten.open", panel.open),
-    vscode.commands.registerCommand("schaukasten.restart", () => { stop(); opened(vscode.window.activeTextEditor); }),
+    vscode.commands.registerCommand("schaukasten.restart", () => {
+      stop();
+      // From nothing: without the bundled dependencies that are kept, too.
+      try { for (const f of readdirSync(tools)) if (f.startsWith("deps-")) rmSync(join(tools, f), { recursive: true, force: true }); } catch {}
+      opened(vscode.window.activeTextEditor);
+    }),
     vscode.commands.registerCommand("schaukasten.prompt", copyPrompt),
     vscode.commands.registerCommand("schaukasten.log", () => log.show()),
     vscode.window.onDidChangeActiveTextEditor(opened),

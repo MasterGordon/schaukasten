@@ -22,6 +22,33 @@ test("a usage has its literal props and its text", () => {
   expect(find(at("App.tsx"), text, 1, 12)).toEqual({ file: at("Button.tsx"), name: "Button", usage: { props: { variant: "ghost", size: 2 }, children: "Go" } });
 });
 
+test("the other props of a usage, as code that stands at the top of the file", () => {
+  const at = project({ "Card.tsx": "export const Card = () => null;" });
+  const text = `import { Card } from "./Card";
+import { articles, type Article } from "./data";
+const FEATURED = { title: "One" };
+export const Page = ({ user }) => {
+  const [open, setOpen] = useState(true);
+  const first = articles[0] as Article;
+  const { title: heading } = first;
+  return <>
+    <Card article={FEATURED} on={() => setOpen(false)} open={open} size={2} />
+    <Card article={first} heading={heading} tags={["a", 'b']} user={user} style={{ color: \`x\${user.color}\` }} />
+    {articles.map((article, i) => <Card key={i} article={article} n={i + 1} />)}
+    {articles.map(({ title }) => <Card title={title} />)}
+  </>;
+};`;
+  const code = (line: number) => find(at("App.tsx"), text, line, text.split("\n")[line]!.indexOf("Card") + 1)?.usage?.code;
+  expect(code(8)).toEqual({ article: "(FEATURED)", on: "{ const [open, setOpen] = useState(true);\nreturn (() => setOpen(false)); }", open: "{ const [open, setOpen] = useState(true);\nreturn (open); }" });
+  expect(code(9)).toEqual({
+    article: "{ const first = articles[0] as Article;\nreturn (first); }",
+    heading: "{ const first = articles[0] as Article;\nconst { title: heading } = first;\nreturn (heading); }",
+    tags: `(["a", 'b'])`,
+  });
+  expect(code(10)).toEqual({ article: "{ const article = (articles)[0];\nreturn (article); }", n: "{ const i = 0;\nreturn (i + 1); }" });
+  expect(code(11)).toEqual({ title: "{ const { title } = (articles)[0];\nreturn (title); }" });
+});
+
 test("an import is followed through a tsconfig path and an index file", () => {
   const at = project({
     "tsconfig.json": '{ "compilerOptions": { "paths": { "@/*": ["./src/*"], }, } } // comments and commas',

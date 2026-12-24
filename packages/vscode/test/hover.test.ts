@@ -47,6 +47,19 @@ export const Counter = ({ tone, busy }: { tone: "soft" | "loud"; busy?: boolean 
 };
 `,
   "src/word.ts": 'export const WORD = "one";\n',
+  "src/Card.tsx": `import { useState } from "react";
+export type Item = { id: string; title: string; note?: string; tags: string[]; parts: Item[] };
+export const Card = ({ item, label, size }: { item: Item; label?: string; size?: number }) => {
+  const [n, set] = useState(0);
+  const all = [item.id, item.title, item.note, item.tags.join("+"), item.parts.length, label, n];
+  const end = "old", text = [...all, end].join(" ");
+  return <button onClick={() => set(n + 1)} style={{ width: size ?? 200 }}>{text}</button>;
+};
+const Inner = () => { const [n, set] = useState(0); return <button onClick={() => set(n + 1)}>inner {n}</button>; };
+export const Outer = () => <p>outer <Inner /></p>;
+`,
+  "src/data.ts": 'import type { Item } from "./Card";\nexport const items: Item[] = [{ id: "7", title: "Real", tags: ["x"], parts: [] }];\n',
+  "src/List.tsx": 'import { Card } from "./Card";\nimport { items } from "./data";\nexport const List = ({ user }: { user: string }) => (\n  <ul>{items.map((item) => <Card key={item.id} item={item} label={user} />)}</ul>\n);\n',
   "prompt.md": "\n",
   "src/Broken.tsx": 'export const Broken = () => { throw new Error("no such luck"); };\n',
 };
@@ -193,6 +206,47 @@ describe.skipIf(!findCode() || !existsSync(VSIX))("in VS Code", { timeout: 60_00
       await says("two loud 0 busy light red");
       put(".schaukasten/wrapper.tsx", 'import { Theme } from "../src/theme";\nexport default ({ children, theme }) => <Theme value={"wrapped " + theme}>{children}</Theme>;\n');
       await says("two loud 0 busy light wrapped light");
+    });
+  });
+  describe("the panel, with data", () => {
+    const text = () => code.inside("page", () => document.body.innerText.replace(/\s+/g, " ").trim());
+    const says = async (wanted: string) => { let last = ""; await code.until("it", 15_000, async () => (last = await text()) === wanted).catch(() => { throw new Error(`the panel does not say "${wanted}" but "${last}"`); }); };
+    const write = (selector: string, value: string) => code.inside("controls", (s, v) => { const e = document.querySelector(s) as HTMLInputElement; e.value = v; e.dispatchEvent(new Event(e.tagName === "SELECT" ? "change" : "input")); }, selector, value);
+    test("samples of an object: what may be missing, lists that differ", async () => {
+      await code.open("src/Card.tsx", 3);
+      await code.command("Schaukasten: Open Preview to the Side");
+      await says("a1b2c3 Title Note Tag 1+Tag 2+Tag 3 0 0 old");
+    });
+    test("text and numbers are written in", async () => {
+      await write("[data-prop=label]", "mine");
+      await says("a1b2c3 Title Note Tag 1+Tag 2+Tag 3 0 mine 0 old");
+      await write("[data-prop=size]", "2000");
+      const sizes = () => code.inside("page", () => [innerWidth, document.querySelector("button")!.getBoundingClientRect().width]);
+      await code.until("the width", 5000, async () => { const [all, of] = await sizes(); return of === 2000 && all === 1600; });
+      await write("[data-prop=size]", "");
+      await write("#width", "390");
+      await code.until("a phone's width", 5000, async () => (await sizes())[0] === 390);
+      await write("#width", "");
+      await write("[data-prop=label]", "");
+      await says("a1b2c3 Title Note Tag 1+Tag 2+Tag 3 0 0 old");
+    });
+    test("an edit keeps the state, another hook starts anew", async () => {
+      await code.click("button");
+      await says("a1b2c3 Title Note Tag 1+Tag 2+Tag 3 0 1 old");
+      await code.replace('const end = "old"', "old", "new");
+      await says("a1b2c3 Title Note Tag 1+Tag 2+Tag 3 0 1 new");
+      await code.replace("const [n, set] = useState(0);", "0", "5");
+      await says("a1b2c3 Title Note Tag 1+Tag 2+Tag 3 0 5 new");
+      await code.open("src/Card.tsx", 10);
+      await says("outer inner 0");
+      await code.click("button");
+      await says("outer inner 1");
+      await code.replace("<p>outer", "outer", "around");
+      await says("around inner 1");
+    });
+    test("a usage has the real data, and samples for what only the app knows", async () => {
+      await code.open("src/List.tsx", "4:30");
+      await says("7 Real x 0 5 new");
     });
   });
   test("the setup prompt, with a command that works", async () => {

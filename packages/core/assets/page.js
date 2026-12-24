@@ -22,40 +22,48 @@ const told = (e) => String(e?.message ?? e);
 const names = (stack) => [...(stack ?? "").matchAll(/^\s+at ([\w$.]+)/gm)].map((m) => m[1]).filter((n) => /^[A-Z]/.test(n) && !/^(Boundary|Suspense)$/.test(n)).slice(0, 4);
 const failed = (e, info) => { failure ??= { message: told(e), within: names(info?.componentStack) }; if (panel && shown) panel.postMessage({ status: "broke", message: told(e) }, "*"); };
 
+// The how-manieth of a list a value is for, from 1: "tags" are "Tag 1", "Tag 2".
+const numbered = (name, i) => title(i ? name.replace(/ies$/, "y").replace(/([^s])s$/, "$1") : name) + (i ? " " + i : "");
 const title = (name) => name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
 const HOUR = 3600e3;
 const PICTURE = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#7aa2f7"/><circle cx="48" cy="38" r="18" fill="#fff"/><path d="M12 96a36 36 0 0 1 72 0" fill="#fff"/></svg>');
 
 // A value for a prop, from what the checker said its type is and what its name suggests.
-const sample = (recipe) => {
+const sample = (recipe, i = 0) => {
   switch (recipe.k) {
     case "lit": return recipe.v;
     case "str":
       if (/^(src|image|img|avatar|picture|logo|photo)$|(Src|Image|Img|Avatar)$|(image|avatar|logo|picture).?url$/i.test(recipe.name)) return PICTURE;
       if (/href|link|url|to$|path/i.test(recipe.name)) return "/";
       if (/color/i.test(recipe.name)) return "#7aa2f7";
-      if (/(At|Date|date|time)$/.test(recipe.name)) return new Date(Date.now() - HOUR).toISOString();
-      if (/email/i.test(recipe.name)) return "ada@example.com";
-      if (/id$/i.test(recipe.name)) return "a1b2c3";
-      return title(recipe.name);
+      if (/(At|Date|date|time)$/.test(recipe.name)) return new Date(Date.now() - HOUR * (i || 1)).toISOString();
+      if (/email/i.test(recipe.name)) return ["ada", "grace", "alan"][i && i - 1] + "@example.com";
+      if (/id$/i.test(recipe.name)) return "a1b2c" + (3 + (i && i - 1));
+      return numbered(recipe.name, i);
     case "num":
-      if (/started|created|start/i.test(recipe.name)) return Date.now() - 2 * HOUR;
-      if (/finished|updated|ended|time|date|At$/.test(recipe.name)) return Date.now() - HOUR;
+      if (i && /(^|I)d$|^key$/i.test(recipe.name)) return i;
+      if (/started|created|start/i.test(recipe.name)) return Date.now() - (1 + (i || 1)) * HOUR;
+      if (/finished|updated|ended|time|date|At$/.test(recipe.name)) return Date.now() - (i || 1) * HOUR;
       if (/width|height/i.test(recipe.name)) return 200;
       if (/size/i.test(recipe.name)) return 24;
-      return /stage|level|index|count/i.test(recipe.name) ? 3 : 42;
+      return /stage|level|index|count/i.test(recipe.name) ? 3 : 42 - 7 * (i && i - 1);
     case "bool": return false;
     case "fn": return () => {};
     case "node": return "Content";
-    case "date": return new Date();
-    case "arr": return [sample(recipe.of), sample(recipe.of)];
-    case "obj": return Object.fromEntries(Object.entries(recipe.props).map(([k, r]) => [k, sample(r)]));
+    case "date": return new Date(Date.now() - i * 24 * HOUR);
+    case "one": return recipe.of[(i && i - 1) % recipe.of.length];
+    case "arr": return recipe.of ? [1, 2, 3].map((n) => sample(recipe.of, n)) : [];
+    case "obj": return Object.fromEntries(Object.entries(recipe.props).map(([k, r]) => [k, sample(r, i)]));
   }
 };
 
-const elements = (Comp, { component, label, usage, picked = {} }) => {
+const sampled = (component) => {
   const props = {};
   for (const p of component?.props ?? []) if (!p.optional) props[p.name] = p.choices ? p.choices[0] : sample(p.recipe);
+  return props;
+};
+const elements = (Comp, { component, label, usage, picked = {} }, real) => {
+  const props = { ...sampled(component), ...real };
   const make = (extra, text, key) =>
     component?.children ? h(Comp, { ...props, ...extra, ...picked, key }, text) : h(Comp, { ...props, ...extra, ...picked, key });
   if (usage) return make(usage.props, usage.children ?? title(label));
@@ -155,6 +163,15 @@ const frame = () => new Promise((done) => requestAnimationFrame(() => done()));
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 window.__hide = () => { clearInterval(player); root?.unmount(); root = undefined; };
+// The panel's controls: for what is picked from a few, switched, or written.
+const controls = (component, usage, real) => {
+  const now = { ...sampled(component), ...real, ...usage?.props };
+  return (component?.props ?? []).filter((p) => /^(boolean|string|number)$/.test(p.type) || (p.choices?.length > 1 && p.choices.length <= 20)).slice(0, 12).map(({ name, type, choices }) => {
+    const is = now[name];
+    return { name, type, choices, is: /^(string|number)$/.test(typeof is) && !String(is).startsWith("data:") ? String(is) : "" };
+  });
+};
+let held; // what the panel shows, to keep its state when only the code changed
 window.__show = async (ask) => {
   const clean = () => { window.__hide(); restore(); themed(ask.theme); failure = undefined; shown = false; };
   // In a panel the last one stays until the next is loaded, or for good when that does not load.
@@ -162,7 +179,14 @@ window.__show = async (ask) => {
   // Styles that changed with a source: a new Tailwind class.
   for (const url of ask.styles ?? []) await import(/* @vite-ignore */ url);
   const { M, F } = await import(/* @vite-ignore */ ask.url);
-  if (panel) {
+  // What a usage's other props are, as far as the file it is in can say: an app's page may take too long to load for that.
+  const usage = ask.values && await Promise.race([import(/* @vite-ignore */ ask.values).then((m) => m.__usage, () => {}), wait(1500)]);
+  const real = {};
+  for (const [name, value] of Object.entries(usage ?? {})) try { const is = value(); if (is !== undefined) real[name] = is; } catch {}
+  const same = JSON.stringify([ask.file, ask.name, ask.theme, ask.picked, ask.usage]), keep = panel && root && shown && !failure && held === same;
+  held = same;
+  if (keep) shown = false;
+  else if (panel) {
     // What the frame around it says arrives a moment later.
     const to = matchMedia("(prefers-color-scheme: " + (ask.theme ?? "light") + ")");
     for (let i = 0; !to.matches && i < 20; i++) await wait(15);
@@ -171,10 +195,17 @@ window.__show = async (ask) => {
   const Comp = M[ask.name], made = ask.usage ? undefined : F?.[ask.name];
   if (!made && (!Comp || !/^(function|object)$/.test(typeof Comp) || (typeof Comp === "object" && !Comp.$$typeof))) return { status: "skip" };
   if (Comp?.$$typeof === Symbol.for("react.context") && !made) return { status: "skip" };
-  stage.style.width = "";
-  root = createRoot(stage, { onUncaughtError: failed, onCaughtError: failed, onRecoverableError() {} });
-  try { flushSync(() => root.render(h(Boundary, null, h(Wrap, Wrap === Fragment ? null : { theme: ask.theme }, h(Suspense, { fallback: h("i", { "data-waiting": "" }) }, made ? h(made) : elements(Comp, ask)))))); } catch (e) { failed(e); }
+  const draw = () => { try { flushSync(() => root.render(h(Boundary, null, h(Wrap, Wrap === Fragment ? null : { theme: ask.theme }, h(Suspense, { fallback: h("i", { "data-waiting": "" }) }, made ? h(made) : elements(Comp, ask, real)))))); } catch (e) { failed(e); } };
+  const anew = () => { stage.style.width = ""; root = createRoot(stage, { onUncaughtError: failed, onCaughtError: failed, onRecoverableError() {} }); draw(); };
+  if (keep) {
+    try { window.__refresh(); } catch (e) { failed(e); }
+    if (!failure) draw();
+    // State that no longer fits, like after another hook: from the start.
+    if (failure) { clean(); anew(); }
+  } else anew();
   const error = () => failure && { status: "error", ...failure };
+  // Real props can fail where samples do not: they may need what only the app has.
+  if (failure && ask.values) return window.__show({ ...ask, values: undefined });
   if (failure) return error();
   const images = [...document.images].filter((i) => !i.complete);
   if (images.length) await Promise.race([Promise.all(images.map((i) => i.decode().catch(() => {}))), wait(400)]);
@@ -194,7 +225,7 @@ window.__show = async (ask) => {
   if (!at) return { status: "empty", html: stage.innerHTML.slice(0, 200) };
   if (!at.painted) return { status: "empty", html: stage.innerHTML.slice(0, 200) };
   readable(ask.theme);
-  if (panel) return { status: "ok", controls: made ? [] : (ask.component?.props ?? []).filter((p) => p.type === "boolean" || (p.choices?.length > 1 && p.choices.length <= 20)).slice(0, 8).map((p) => ({ name: p.name, choices: p.choices })) };
+  if (panel) return { status: "ok", wide: document.documentElement.scrollWidth > innerWidth ? document.documentElement.scrollWidth : undefined, controls: made ? [] : controls(ask.component, ask.usage, real) };
   // One that animates on a press is pressed.
   if (ask.play) {
     const press = () => (stage.querySelector("img,button,[role=button],[onclick]") ?? stage.firstElementChild)?.click();

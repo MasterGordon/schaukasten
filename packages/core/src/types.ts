@@ -10,7 +10,8 @@ export type Recipe =
   | { k: "node" }
   | { k: "date" }
   | { k: "obj"; props: Record<string, Recipe> }
-  | { k: "arr"; of: Recipe }
+  | { k: "arr"; of?: Recipe }
+  | { k: "one"; of: unknown[] }
   | { k: "none" };
 
 export type Prop = { name: string; optional: boolean; recipe: Recipe; choices?: (string | number)[]; type: string };
@@ -27,6 +28,8 @@ export class Types {
   root: string;
   /** Types a component's props may still be looked into: an editor's whole state has thousands. */
   left = 0;
+  /** The objects around the one looked at: a tree's nodes end where they repeat. */
+  private around: string[] = [];
   constructor(root: string, config: string) {
     this.root = root;
     this.config = config;
@@ -71,6 +74,7 @@ export class Types {
     if (!parameter) return { name, props: [], children: false };
     const props = checker.getTypeOfSymbol(parameter);
     this.left = 300;
+    this.around = [];
     const out: Prop[] = [];
     let children = false;
     for (const property of props.getProperties()) {
@@ -101,21 +105,29 @@ export class Types {
     if (f & TypeFlags.Number) return { k: "num", name };
     if (text === "boolean" || f & TypeFlags.BooleanLiteral) return { k: "bool" };
     if (f & TypeFlags.Union) {
+      const literals = this.choices(type);
+      if (literals) return { k: "one", of: literals };
       const first = type.getTypes().find((t: any) => !(t.flags & (TypeFlags.Undefined | TypeFlags.Null)));
       return first ? this.recipe(checker, name, first, depth) : { k: "none" };
     }
-    if (depth > 4) return { k: "none" };
     if (type.getCallSignatures?.().length) return { k: "fn" };
     if (checker.isArrayLikeType(type)) {
       const of = type.getNumberIndexType();
-      return of ? { k: "arr", of: this.recipe(checker, name, of, depth + 1) } : { k: "lit", v: [] };
+      return !of || depth > 4 || this.around.includes(checker.typeToString(of)) ? { k: "arr" } : { k: "arr", of: this.recipe(checker, name, of, depth + 1) };
     }
     if (f & (TypeFlags.Object | TypeFlags.Intersection)) {
       const props: Record<string, Recipe> = {};
-      for (const property of type.getProperties()) {
-        if (property.flags & SymbolFlags.Optional) continue;
-        props[property.name] = this.recipe(checker, property.name, checker.getNonNullableType(checker.getTypeOfSymbol(property)), depth + 1);
+      if (depth > 4) return { k: "obj", props };
+      this.around.push(text);
+      const all = type.getProperties(), optional = (p: any) => !!(p.flags & SymbolFlags.Optional);
+      for (const property of [...all.filter((p: any) => !optional(p)), ...all.filter(optional)]) {
+        const of = checker.getNonNullableType(checker.getTypeOfSymbol(property));
+        // What may be missing is there too, as far as it is the project's own, says nothing went wrong and leaves enough for the rest.
+        if (optional(property) && (depth > 2 || this.left < 150 || /error|fail|invalid|deleted|expired|disabled/i.test(property.name)
+          || String(property.declarations?.[0]?.path ?? "").includes("node_modules") || this.around.includes(checker.typeToString(of)))) continue;
+        props[property.name] = this.recipe(checker, property.name, of, depth + 1);
       }
+      this.around.pop();
       return { k: "obj", props };
     }
     return { k: "none" };

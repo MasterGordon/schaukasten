@@ -1,13 +1,15 @@
 // One project being shown: its Vite server, a Chrome, the type checker, and the pages components render on.
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cp, rename, rm } from "node:fs/promises";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, served, slash } from "./path.ts";
 import { Worker } from "node:worker_threads";
 import { Browser, type Page } from "./browser.ts";
 import { attributes, FOLDER, globalStyles, loadConfig, viteOf, type Config } from "./project.ts";
-import { exportsOf, type Found } from "./source.ts";
+import { exportsOf, type Found, type Usage } from "./source.ts";
 import type { Component } from "./types.ts";
 
 const PRE = "/__schaukasten__/";
@@ -25,6 +27,8 @@ const freePort = () => new Promise<number>((done, fail) => {
   const s = createServer().on("error", fail).listen(0, "127.0.0.1", () => { const { port } = s.address() as { port: number }; s.close(() => done(port)); });
 });
 
+/** What Vite bundled of the dependencies, kept from one process to the next in the folder for tools. */
+export const KEPT = "deps-";
 const SCRATCH = "schaukasten-";
 /** What processes that crashed left behind. */
 const sweep = () => {
@@ -40,6 +44,12 @@ export type Outcome =
   | { status: "error"; message: string; within?: string[]; hung?: boolean }
   | { status: "empty"; html?: string }
   | { status: "skip" };
+/** The components a file declares, for the panel to keep their state through an edit: by name, and by the hooks they call. */
+const families = (file: string, code: string) => {
+  const names = new Set([...code.matchAll(/^(?:export\s+(?:default\s+)?)?(?:async\s+)?(?:const|let|var|function|class)\s+([A-Z][\w$]*)/gm)].map((m) => m[1]!));
+  const hooks = [...code.matchAll(/\buse[A-Z]\w*(?=\s*[<(])(?:(?<=useState|useReducer)[^\n]{0,80})?/g)].map((m) => m[0]).join();
+  return names.size ? `\n;window.__family?.(${JSON.stringify(file)}, ${JSON.stringify(hooks)}, { ${[...names].map((n) => `${n}: typeof ${n} === "undefined" ? 0 : ${n}`).join(", ")} });` : "";
+};
 export type Options = { dir: string; tools?: string; say?: (...words: unknown[]) => void };
 
 export class Host {
@@ -67,6 +77,11 @@ export class Host {
   private server: any;
   private address = "";
   private root = "";
+  /** What is added to a file to run what its usages say, by number. */
+  private tails: string[] = [];
+  private kept?: string;
+  private keptAs = "";
+  private keeping?: NodeJS.Timeout;
   private missing = new WeakMap<Page, string[]>();
 
   constructor({ dir, tools, say = () => {} }: Options) {
@@ -114,18 +129,45 @@ export class Host {
     for (const f of styles) add("style", isAbsolute(f) ? relative(this.dir, f) : f, f);
     if (existsSync(at("setup.ts"))) add("setup", FOLDER + "/setup.ts", at("setup.ts"));
     if (existsSync(at("wrapper.tsx"))) add("wrapper", FOLDER + "/wrapper.tsx", at("wrapper.tsx"), "export { default } from " + JSON.stringify(at("wrapper.tsx")) + ";");
+    if (this.tools) {
+      // From as deep a folder: Vite notes where the packages are from there. It looks itself whether the lockfile or the config changed.
+      this.kept = join(this.tools, KEPT + createHash("sha256").update([this.dir, tmpdir(), vite.version].join("\n")).digest("hex").slice(0, 16));
+      await cp(this.kept, join(this.scratch, "vite/deps"), { recursive: true }).then(() => { this.keptAs = this.bundled(); }, () => {});
+    }
     this.served = { kind, dropped, styles: this.globals.filter((g) => g.what === "style").map((g) => g.name) };
     this.server = await vite.createServer(vite.mergeConfig(base, {
       configFile: false, root: this.root, base: "/", mode: "development", cacheDir: join(this.scratch, "vite"), logLevel: "silent", clearScreen: false, appType: "custom",
       server: { host: "127.0.0.1", port: await freePort(), strictPort: false, hmr: false, ...(!watch && { watch: null }) },
       // With what the setup imports: found later, it would have Vite bundle a second time.
       optimizeDeps: { entries: [...entries, ...entries.map((f) => this.fixtureOf(f)), at("setup.ts"), at("wrapper.tsx")].filter((f) => f !== undefined && existsSync(f)).map((f) => literal(f!)), include: ["react", "react-dom", "react-dom/client"] },
-      plugins: [this.plugin()],
+      plugins: [this.plugin(watch)],
     })).catch((e: Error) => { throw new Error("Vite does not start: " + e.message); });
     await this.server.listen();
     this.address = "http://127.0.0.1:" + this.server.httpServer.address().port;
     this.say("vite");    if (watch) this.server.watcher.add(join(this.dir, FOLDER));
     if (watch) for (const event of ["change", "add", "unlink"]) this.server.watcher.on(event, (at: string) => { const f = slash(at); this.overlays.delete(f); this.changed(f); this.onChange(f); if (own.some((o) => f === o)) this.onSetup(); });
+  }
+  private bundled() { try { return readFileSync(join(this.scratch, "vite/deps/_metadata.json"), "utf8"); } catch { return ""; } }
+  /** Keeps the bundled dependencies for the next process, once there was nothing new for a while. */
+  keep() {
+    clearTimeout(this.keeping);
+    this.keeping = setTimeout(async () => {
+      const now = this.bundled(), { kept } = this;
+      if (!kept || !now || now === this.keptAs) return;
+      const partial = join(this.tools!, "partial-" + KEPT + process.pid);
+      try {
+        await cp(join(this.scratch, "vite/deps"), partial, { recursive: true, filter: (f) => !f.endsWith(".map") });
+        if (now !== this.bundled()) throw new Error("bundled anew meanwhile");
+        await rm(kept, { recursive: true, force: true });
+        await rename(partial, kept);
+        this.keptAs = now;
+        this.say("dependencies kept");
+        for (const f of readdirSync(this.tools!)) {
+          const old = join(this.tools!, f);
+          if (f.startsWith(KEPT) && Date.now() - statSync(old).mtimeMs > 30 * 86400e3) await rm(old, { recursive: true, force: true });
+        }
+      } catch { await rm(partial, { recursive: true, force: true }).catch(() => {}); }
+    }, 3000).unref();
   }
   /** A file changed on disk. */
   onChange = (_file: string) => {};
@@ -134,7 +176,7 @@ export class Host {
   /** Chrome ended: nothing can be shown any more. */
   onGone = (_why: Error) => {};
 
-  private html() {
+  private html(live: boolean) {
     const on = attributes(this.dir);
     return `<!doctype html><html ${on.html}><head><meta charset="utf-8"><style>#stage{width:fit-content;max-width:calc(100vw - 48px);margin:24px}</style><script>
 window.process ??= { env: { NODE_ENV: "development" } }; window.global ??= window;
@@ -143,16 +185,26 @@ window.WebSocket = class extends EventTarget { static CONNECTING=0; static OPEN=
 window.EventSource = class extends EventTarget { readyState=0; close(){} };
 window.alert = window.confirm = window.prompt = window.open = () => null;
 window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
-</script></head><body ${on.body}><div id="stage"></div><script type="module" src="${PRE}page.js"></script></body></html>`;
+</script></head><body ${on.body}><div id="stage"></div>${live ? `<script type="module" src="${PRE}refresh.js"></script>` : ""}<script type="module" src="${PRE}page.js"></script></body></html>`;
   }
-  private plugin() {
+  private plugin(live: boolean) {
     return {
       name: "schaukasten", enforce: "pre",
       resolveId: (id: string) => (id.startsWith(PRE) ? id.split("?")[0] : undefined),
       load: (id: string) => {
         const path = id.split("?")[0]!;
         if (path === PRE + "page.js") return readFileSync(join(ASSETS, "page.js"), "utf8");
+        // React's own, for the panel alone: before React DOM, which looks for it when it starts.
+        if (path === PRE + "refresh.js") return 'const exports = {}, process = { env: { NODE_ENV: "development" } };\n' + readFileSync(join(ASSETS, "refresh.js"), "utf8")
+          + '\nexports.injectIntoGlobalHook(window);\nwindow.__refresh = exports.performReactRefresh;\nwindow.__family = (file, hooks, types) => { for (const [name, type] of Object.entries(types)) if (exports.isLikelyComponentType(type)) { exports.register(type, file + " " + name); exports.setSignature(type, hooks); } };';
+        const tail = /[?&]schaukasten=(\d+)/.exec(id)?.[1];
+        if (tail) return this.sourceOf(slash(path)) + this.tails[Number(tail)];
         return this.modules.get(path) ?? (id.includes("?raw") ? undefined : this.overlays.get(slash(path)));
+      },
+      transform: (code: string, id: string) => {
+        if (!live || !/\.[jt]sx$/.test(id) || id.includes("node_modules") || id.startsWith(PRE)) return;
+        const more = families(id, code);
+        return more ? { code: code + more, map: null } : undefined;
       },
       configureServer: (s: any) => {
         s.middlewares.use((req: any, res: any, next: any) => {
@@ -160,7 +212,7 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
           res.setHeader("content-type", "text/html");
           // Nothing but the project: no server on this machine either. Only VS Code may frame it.
           res.setHeader("content-security-policy", "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'; frame-ancestors vscode-webview: vscode-file: https://*.vscode-cdn.net");
-          res.end(this.html());
+          res.end(this.html(req.url !== PRE));
         });
       },
     };
@@ -243,6 +295,19 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
     return message;
   }
 
+  /** The module that says what the props of a usage are, run where it is written. */
+  private values({ code, from }: Usage) {
+    // An app's start is not run, nor a test.
+    if (!code || !from || /\b(?:createRoot|hydrateRoot)\s*\(/.test(this.sourceOf(from)) || /\.(?:test|spec)\./.test(from)) return;
+    // Hooks say what they start with.
+    const hooks = "const useState = (v) => [typeof v === 'function' ? v() : v, () => {}], useMemo = (f) => f(), useCallback = (f) => f, useRef = (current) => ({ current });";
+    const tail = "\n;export const __usage = (() => { " + hooks + " return {" + Object.entries(code).map(([name, c]) => JSON.stringify(name) + ": () => " + c).join(",\n") + "}; })();\n";
+    let n = this.tails.indexOf(tail);
+    if (n < 0) n = this.tails.push(tail) - 1;
+    const url = PRE + "u" + n + "-" + createHash("sha256").update(from).digest("hex").slice(0, 8) + ".js";
+    this.modules.set(url, "export { __usage } from " + JSON.stringify(from + "?schaukasten=" + n) + ";");
+    return this.stamped(url);
+  }
   /** What a page is asked to show. */
   private async asked({ file, name, usage }: Found, label = name) {
     const source = this.sourceOf(file), fixture = this.fixtureOf(file);
@@ -252,6 +317,7 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
       + (fixture ? "import * as F from " + JSON.stringify(fixture) + ";\nexport { F };" : "export const F = undefined;");
     if (this.modules.has(url) && this.modules.get(url) !== code) this.stale(url); // a fixture came or went
     this.modules.set(url, code);
+    this.keep();
     const component = (await this.typesOf(file))?.find((c) => c.name === name);
     // A string the source compares with literals takes one of them.
     for (const p of component?.props ?? [])
@@ -261,7 +327,7 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
       }
     if (label === "default") label = [...exportsOf(source)].find(([, as]) => as === "default")?.[0] ?? label;
     return {
-      file, url: this.stamped(url), name, label, usage, component,
+      file, url: this.stamped(url), name, label, usage, values: usage && this.values(usage), component,
       styles: this.globals.filter((g) => g.what === "style").map((g) => this.stamped(g.url)).filter((u) => u.includes("?t=")),
       play: /from "(motion|framer-motion)/.test(source) && /\banimate\(/.test(source) && /onClick/.test(source),
     };

@@ -25,7 +25,8 @@ Done when: a fresh agent sets up a project from the copied prompt, with nothing 
 
 - [x] "Open Preview": the component live in a panel, with clicks, typing and animation
 - [x] Follows the cursor and updates while typing
-- [x] Pick a variant; switch between light and dark
+- [x] Pick a variant; write text and numbers; switch between light and dark, phone, tablet and desktop
+- [x] State survives an edit (React Fast Refresh, for the panel alone)
 
 Done when: BounceImg bounces on a click and a dialog can be opened and closed.
 

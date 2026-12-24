@@ -13,16 +13,20 @@ header b { margin-right: auto; }
 label { display: flex; align-items: center; gap: 4px; }
 select { background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border: 1px solid var(--vscode-dropdown-border); }
 #why { margin: 0; padding: 6px 10px; background: var(--vscode-inputValidation-errorBackground); }
-iframe { flex: 1; border: 0; }
+input:not([type=checkbox]) { width: 9em; padding: 1px 4px; font: inherit; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border, var(--vscode-dropdown-border)); }
+input::placeholder { color: var(--vscode-input-placeholderForeground); }
+main { flex: 1; position: relative; overflow: hidden; }
+iframe { position: absolute; border: 0; width: 100%; height: 100%; transform-origin: 0 0; }
 [hidden] { display: none !important; }
 </style></head><body>
 <header><b id="name">Move the cursor to a component</b><span id="controls" style="display:contents"></span>
+<label>Width <select id="width"><option value="">Panel's</option><option value="390">Phone</option><option value="768">Tablet</option><option value="1280">Desktop</option></select></label>
 <label>Theme <select id="theme"><option value="">Project's</option><option value="light">Light</option><option value="dark">Dark</option></select></label></header>
 <p id="why" hidden><span></span> <a href="#" id="prompt">Copy a setup prompt for your coding agent</a></p>
-<iframe id="frame" hidden></iframe>
+<main id="room"><iframe id="frame" hidden></iframe></main>
 <script nonce="${nonce}">
 const editor = acquireVsCodeApi(), $ = (id) => document.getElementById(id), frame = $("frame");
-const state = { theme: "", picked: {}, ...editor.getState() };
+const state = { theme: "", width: "", picked: {}, ...editor.getState() };
 let got, loaded = false, sent, slow, tried, failed;
 const key = (of = got) => of?.ask && of.ask.file + " " + of.ask.name;
 const why = (text, setup) => { $("why").hidden = !text; $("why").firstElementChild.textContent = text ?? ""; $("prompt").hidden = !setup; };
@@ -38,17 +42,32 @@ const show = () => {
   slow = setTimeout(() => { frame.style.opacity = 0.4; }, 150);
   frame.contentWindow.postMessage(ask, new URL(frame.src).origin);
 };
-const change = () => { editor.setState(state); show(); };
+// As wide as asked for, or as what shows needs, and made smaller when the panel is not.
+let wide = 0;
+const fit = () => {
+  const { clientWidth: w, clientHeight: h } = $("room"), to = Number(state.width) || Math.min(1600, Math.max(w, wide)), scale = Math.min(1, w / to);
+  Object.assign(frame.style, { width: to + "px", height: h / scale + "px", left: Math.max(0, (w - to) / 2) + "px", transform: scale < 1 ? "scale(" + scale + ")" : "" });
+};
+new ResizeObserver(fit).observe($("room"));
+const change = () => { editor.setState(state); wide = 0; fit(); show(); };
 const load = () => { loaded = false; sent = undefined; frame.hidden = false; frame.src = got.address; };
 const controls = (of) => {
   const picked = state.picked[key()] ?? {};
-  $("controls").replaceChildren(...of.map(({ name, choices }) => {
+  $("controls").replaceChildren(...of.map(({ name, type, choices, is }) => {
     const label = document.createElement("label"), input = document.createElement(choices ? "select" : "input");
     const pick = (value) => { const next = { ...state.picked[key()] }; if (value === undefined) delete next[name]; else next[name] = value; state.picked[key()] = next; change(); };
     if (choices) {
       input.append(new Option("–", ""), ...choices.map((c, i) => new Option(c, i)));
       input.value = choices.indexOf(picked[name]) < 0 ? "" : choices.indexOf(picked[name]);
       input.onchange = () => pick(input.value === "" ? undefined : choices[input.value]);
+    } else if (type !== "boolean") {
+      // Empty, it is what it was without: shown in gray.
+      input.type = type === "number" ? "number" : "text";
+      input.step = "any";
+      input.placeholder = is;
+      input.value = picked[name] ?? "";
+      let soon;
+      input.oninput = () => { clearTimeout(soon); soon = setTimeout(() => pick(input.value === "" ? undefined : type === "number" ? input.valueAsNumber : input.value), 200); };
     } else {
       input.type = "checkbox";
       input.checked = picked[name] === true;
@@ -59,6 +78,8 @@ const controls = (of) => {
     return label;
   }));
 };
+$("width").value = state.width;
+$("width").onchange = () => { state.width = $("width").value; editor.setState(state); fit(); };
 $("theme").value = state.theme;
 $("theme").onchange = () => { state.theme = $("theme").value; change(); };
 $("prompt").onclick = (e) => { e.preventDefault(); editor.postMessage("prompt"); };
@@ -71,7 +92,9 @@ addEventListener("message", ({ source, data }) => {
     if ((data.status === "unloaded" || data.status === "error") && tried !== sent) { tried = sent; failed = data.status; return editor.postMessage("unloaded"); }
     clearTimeout(slow);
     frame.style.opacity = "";
-    const now = key() + JSON.stringify(data.controls);
+    if (data.wide > wide && !state.width) { wide = data.wide; fit(); }
+    // Not drawn again while one is written in, for a time that went on say.
+    const now = key() + JSON.stringify(data.controls?.map((c) => [c.name, c.type, c.choices]));
     if (data.controls && now !== drawn) { drawn = now; controls(data.controls); }
     return why({ ok: undefined, error: data.message, broke: data.message, unloaded: data.message, empty: "It renders nothing that can be seen.", skip: "This is not a component." }[data.status], data.status === "error");
   }
@@ -81,7 +104,7 @@ addEventListener("message", ({ source, data }) => {
   const before = got;
   got = data;
   $("name").textContent = data.ask.label;
-  if (key(before) !== key()) { drawn = undefined; $("controls").replaceChildren(); }
+  if (key(before) !== key()) { wide = 0; fit(); drawn = undefined; $("controls").replaceChildren(); }
   if (data.reload || before?.address !== data.address) load(); else show();
 });
 editor.postMessage("ready");

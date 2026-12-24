@@ -2,7 +2,9 @@
 import { dirname } from "./path.ts";
 import { aliased, read, resolveFrom } from "./tsconfig.ts";
 
-export type Found = { file: string; name: string; usage?: { props: Record<string, unknown>; children?: string } };
+export type Found = { file: string; name: string; usage?: Usage };
+/** code: what the other props say, to be run in the file they are in. */
+export type Usage = { props: Record<string, unknown>; children?: string; code?: Record<string, string>; from?: string };
 
 const wordAt = (line: string, column: number) => {
   for (const m of line.matchAll(/[A-Za-z_$][\w$]*/g))
@@ -43,9 +45,65 @@ export const exportsOf = (text: string) => {
   return found;
 };
 
-/** A tag's literal attributes and plain text child; expressions are left to the component's defaults. */
-const usage = (text: string, at: number): Found["usage"] => {
-  const props: Record<string, unknown> = {};
+// What an expression needs that is not the language's.
+const KNOWN = new Set("true false null undefined typeof new in instanceof void Math Date JSON Object Array String Number Boolean Map Set parseInt parseFloat Infinity NaN Intl RegExp".split(" "));
+const needs = (code: string) => new Set([...code
+  .replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, '""')
+  .replace(/`[^`]*`/g, (t) => [...t.matchAll(/\$\{([^}]*)\}/g)].map((m) => "(" + m[1] + ")").join() || '""')
+  .replace(/\s(?:as|satisfies)\s+[\w.$]+(?:<[^>]*>)?(?:\[\])*/g, "")
+  .replace(/[\w-]+=(?=["'{])/g, "")
+  .replace(/([{,]\s*)[\w$]+\s*:/g, "$1")
+  .matchAll(/(?<![\w$]|(?<!\.\.)\.)[A-Za-z_$][\w$]*/g)].map((m) => m[0]).filter((n) => !KNOWN.has(n)));
+const escaped = (name: string) => name.replaceAll("$", "\\$");
+/** Where an expression ends: at a semicolon, or a line that does not go on. */
+const ending = (text: string, from: number) => {
+  let depth = 0;
+  for (let i = from; i < text.length; i++) {
+    const c = text[i]!;
+    if (/[([{]/.test(c)) depth++;
+    else if (/[)\]}]/.test(c)) { if (!depth--) return i; }
+    else if (!depth && (c === ";" || (c === "\n" && !/^\s*[.?:&|+]/.test(text.slice(i + 1, i + 80)) && !/[=(,?:&|+]\s*$/.test(text.slice(from, i))))) return i;
+  }
+  return text.length;
+};
+/** An expression that stands for itself at the top of the file, with the locals it needs before it; none when one of them
+ *  is only known while the app runs, like the props of the component around it. */
+const standalone = (text: string, before: number, code: string): string | undefined => {
+  const lines: string[] = [], seen = new Set<string>();
+  const add = (name: string, before: number): boolean => {
+    if (seen.has(name)) return true;
+    if (seen.add(name).size > 12) return false;
+    const n = escaped(name), above = text.slice(0, before);
+    const declared = [...above.matchAll(new RegExp("^[ \\t]+(?:const|let)\\s+(?:" + n + "\\b[^=\\n]*|[{[][^=;]*?(?<![\\w$.])" + n + "(?![\\w$]|\\s*:)[^=;]*?[}\\]][^=\\n]*)=(?![=>])", "gm"))].at(-1);
+    // The one of a list's: its first.
+    const each = [...above.matchAll(new RegExp("([\\w$][\\w$.?]*?)\\??\\.map\\(\\s*(?:\\(\\s*)?(?:(" + n + ")\\b|(\\{[^}]*(?<![\\w$])" + n + "(?![\\w$]|\\s*:)[^}]*\\})|[\\w$]+\\s*,\\s*(" + n + ")\\b)", "g"))].at(-1);
+    if (each && each.index > (declared?.index ?? -1)) {
+      if (each[4]) { lines.push("const " + name + " = 0;"); return true; }
+      if (!all(each[1]!, each.index)) return false;
+      lines.push("const " + (each[2] ?? each[3]) + " = (" + each[1] + ")[0];");
+      return true;
+    }
+    if (declared) {
+      const from = declared.index + declared[0].length, value = text.slice(from, ending(text, from));
+      if (!all(value.replace(/\buse(?:State|Memo|Callback|Ref)\b(?:<[^(]*>)?/g, ""), declared.index)) return false;
+      lines.push(declared[0].trim() + value + ";");
+      return true;
+    }
+    return new RegExp("^(?:export\\s+)?(?:const|let|var|function|class|enum)\\s+(?:" + n + "\\b|[{[][^=]*\\b" + n + "\\b)", "m").test(text)
+      || [...text.matchAll(/^import\s+(?!type\b)([^;"']*?)\s+from\s/gm)].some((m) => new RegExp("(?<![\\w$])" + n + "(?![\\w$]|\\s+as\\b)").test(m[1]!));
+  };
+  const all = (code: string, before: number) => [...needs(code)].every((name) => add(name, before));
+  if (!all(code, before)) return;
+  return lines.length ? "{ " + lines.join("\n") + "\nreturn (" + code + "); }" : "(" + code + ")";
+};
+
+/** A tag's literal attributes and plain text child, and the code of the other attributes. */
+const usage = (from: string, text: string, at: number): Usage => {
+  const props: Record<string, unknown> = {}, code: Record<string, string> = {};
+  const found = attributes(text, at, props, code);
+  return Object.keys(code).length ? { ...found, code, from } : found;
+};
+const attributes = (text: string, at: number, props: Usage["props"], code: Record<string, string>): Usage => {
   let i = at;
   while (i < text.length) {
     while (/\s/.test(text[i] ?? "")) i++;
@@ -67,6 +125,10 @@ const usage = (text: string, at: number): Found["usage"] => {
       const end = closing(text, i);
       const value = text.slice(i + 1, end - 1).trim();
       if (/^(-?\d+(\.\d+)?|true|false|"[^"\\]*")$/.test(value)) props[name] = JSON.parse(value);
+      else if (name !== "key" && name !== "ref") {
+        const alone = standalone(text, at, value);
+        if (alone) code[name] = alone;
+      }
       i = end;
     } else return { props };
   }
@@ -91,7 +153,7 @@ export const find = (file: string, text: string, line: number, column: number): 
   const tag = /<\/?$/.test(lines[line]!.slice(0, at.from));
   let offset = at.from + at.word.length;
   for (let i = 0; i < line; i++) offset += lines[i]!.length + 1;
-  const used = tag && lines[line]![at.from - 1] === "<" ? { usage: usage(text, offset) } : {};
+  const used = tag && lines[line]![at.from - 1] === "<" ? { usage: usage(file, text, offset) } : {};
   const own = exportsOf(text).get(at.word);
   if (own) return { file, name: own, ...used };
   for (const m of text.matchAll(/^import\s+(?!type\b)([^;]*?)\s+from\s+["']([^"']+)["']/gm)) {

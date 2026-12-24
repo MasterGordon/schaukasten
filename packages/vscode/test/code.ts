@@ -147,7 +147,7 @@ export const launch = async (project: string, scratch: string, vsix: string, set
     type: (text: string) => send("Input.insertText", { text }),
     paste: async () => { for (const k of ["a", "v", "s"]) { await key(k, CTRL); await sleep(300); } },
     command: (title: string) => quick(">" + title, [title]),
-    open: async (file: string, line?: number) => { await quick(file + (line ? ":" + line : ""), [file.split("/").at(-1)!, file.split("/").slice(0, -1).join("/")], 40_000); await until(file + " in a tab", 10_000, () => run((name) => document.querySelector(".tab.active")?.textContent?.includes(name), file.split("/").at(-1)!)); },
+    open: async (file: string, line?: number | string) => { await quick(file + (line ? ":" + line : ""), [file.split("/").at(-1)!, file.split("/").slice(0, -1).join("/")], 40_000); await until(file + " in a tab", 10_000, () => run((name) => document.querySelector(".tab.active")?.textContent?.includes(name), file.split("/").at(-1)!)); },
     /** Moves the mouse to a word and waits for the hover to say what is wanted: a picture, unless told otherwise. */
     hover: async (line: string, word: string, wanted: (h: Omit<Hover, "ms">) => boolean = (h) => !!h.image, ms = 20_000): Promise<Hover> => {
       await mouse("mouseMoved", 700, 860);

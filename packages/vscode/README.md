@@ -2,8 +2,8 @@
 
 Hover a React component's name and see it.
 
-- **On hover:** the component, drawn with your project's own styles and build setup. On its definition you see its variants, on a usage the props given there. Edits count before you save them.
-- **To the side:** "Schaukasten: Open Preview to the Side" shows the component at the cursor live. Click it, type in it, pick variants, switch between light and dark.
+- **On hover:** the component, drawn with your project's own styles and build setup. On its definition you see its variants, on a usage the props given there, as far as the file itself can say what they are. Edits count before you save them.
+- **To the side:** "Schaukasten: Open Preview to the Side" shows the component at the cursor live. Click it, type in it, set its props, try it at the width of a phone, switch between light and dark. It keeps its state while you edit.
 - **No stories to write:** sample props come from the component's TypeScript types.
 
 ## What it needs
@@ -23,6 +23,8 @@ Run "Schaukasten: Copy Setup Prompt" and paste the result into your coding agent
 - **Previews have no network:** in the hover and in the side panel, a component can reach nothing but the project's preview server, not even other servers on your machine.
 - **Downloaded once, only if your project lacks them:** TypeScript 7 and Vite, from registry.npmjs.org, checked against fixed checksums.
 - **Nothing is sent anywhere.** There is no telemetry.
+
+What Vite bundled of your dependencies is kept in the extension's own folder, so that the next start is faster. "Schaukasten: Restart Previews" deletes it.
 
 The process behind it stops after 10 minutes without use.
 
