@@ -111,20 +111,39 @@ const readable = () => {
     const [r, g, b, a] = rgba(getComputedStyle(at).color);
     if (a) 0.2126 * r + 0.7152 * g + 0.0722 * b > 150 * (a / 255) ? (light += length) : (dark += length);
   }
-  if (light !== dark) localStorage.setItem(LEANING, light > dark ? "1" : "");
-  // Nothing to go by here: like the project's other components, or its theme.
-  const isDark = light !== dark ? light > dark : !!(localStorage.getItem(LEANING) ?? (html.matches(".dark,[data-theme=dark]") || body.matches(".dark")));
+  // Nothing to go by here: like most of the project's other components, or its theme.
+  const others = Number(localStorage.getItem(LEANING) ?? 0);
+  if (light !== dark) localStorage.setItem(LEANING, String(others + Math.sign(light - dark)));
+  const isDark = (light - dark || others || (html.matches(".dark,[data-theme=dark]") || body.matches(".dark") ? 1 : -1)) > 0;
   body.style.background = isDark ? DARK : LIGHT;
   if (isDark && plain === "rgb(0, 0, 0)") body.style.color = "#ffffffe6";
 };
 // What fades or slides in is shown where it ends; what repeats forever has no end.
 const settle = () => { for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) try { a.finish(); } catch {} };
+// What one component leaves behind (a theme, a sign-out) is not there for the next.
+const both = [localStorage, sessionStorage], roots = [document.documentElement, document.body];
+const state = () => [both.map((s) => Object.entries(s).filter(([k]) => k !== LEANING)), roots.map((e) => [...e.attributes].map((a) => [a.name, a.value]))];
+let first;
+const restore = () => {
+  first ??= state();
+  first[0].forEach((entries, i) => {
+    const s = both[i], had = new Map(entries);
+    for (const k of Object.keys(s)) if (k !== LEANING && !had.has(k)) s.removeItem(k);
+    for (const [k, v] of had) if (s.getItem(k) !== v) s.setItem(k, v);
+  });
+  first[1].forEach((attributes, i) => {
+    const e = roots[i], had = new Map(attributes);
+    for (const { name } of [...e.attributes]) if (!had.has(name)) e.removeAttribute(name);
+    for (const [k, v] of had) if (e.getAttribute(k) !== v) e.setAttribute(k, v);
+  });
+};
 const frame = () => new Promise((done) => requestAnimationFrame(() => done()));
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 window.__hide = () => { clearInterval(player); root?.unmount(); root = undefined; };
 window.__show = async (ask) => {
   window.__hide();
+  restore();
   failure = undefined;
   // Styles that changed with a source: a new Tailwind class.
   for (const url of ask.styles ?? []) await import(/* @vite-ignore */ url);

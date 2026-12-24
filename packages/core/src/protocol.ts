@@ -1,6 +1,6 @@
 // The sidecar's protocol, for any editor. Requests are JSON lines on stdin. An answer on stdout is the length of its
 // header (u32, little endian), the header as JSON, and the bytes the header counts: a PNG.
-export type Size = { maxWidth: number; maxHeight: number; scale: number };
+export type Size = { maxWidth: number; maxHeight: number; scale: number; /** A picture with more bytes comes as WebP instead of PNG. */ maxBytes?: number };
 export type Request =
   /** A file opened: its components are rendered ahead. */
   | ({ op: "open"; path: string } & Size)

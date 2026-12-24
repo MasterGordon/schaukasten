@@ -7,8 +7,9 @@ As of 2026-12-24. "Tested" means tried here, on VS Code 1.151.1 on Linux; the re
 - **ESM.** The desktop extension host loads ES modules since 1.100 with `"type": "module"`; the web worker host did not
   at that time ([1.100 notes](https://code.visualstudio.com/updates/v1_100)). Tested. Many guides still say CommonJS only.
 - **Newest VS Code only.** `engines.vscode` is `^1.151.0`. Its extension host is Node 24.22.
-- **The sidecar runs on VS Code's own Node** (`process.execPath` with `ELECTRON_RUN_AS_NODE=1`), so no Node has to be
-  installed. Tested with Vite 8 and the TypeScript 7 API: the same results as on Node 26.
+- **The sidecar runs on the user's Node**, the first on the PATH, if it is 22.18 or newer; else on VS Code's own
+  (`process.execPath` with `ELECTRON_RUN_AS_NODE=1`). VS Code's works for most projects, but crashes (SIGSEGV) when a
+  Vite plugin loads `sharp` next to Vite's native parts. Tested with minesweeper's vite-imagetools.
 - **Hovers** take Markdown once. Images may be `data:` URIs, with `|width=` for their size (tested), and `<video>` with
   `autoplay`, `loop` and `muted` is on the allowed list (`src/vs/base/browser/markdownRenderer.ts`,
   `domSanitize.ts`; not tried yet). No scripts, no updates while shown: a live preview needs a webview.
@@ -34,6 +35,15 @@ The package is about 24 KB. Nothing heavy is shipped:
 
 TypeScript 7's API for extensions can open a connection to the language server that is already running
 (`initializeAPIConnection` in `typescript/vscode`). Worth using later: no second checker in memory.
+
+## Setup by an agent
+
+The prompt of `schaukasten init` was given to fresh Claude Sonnet agents on copies of seven projects (2026-12-24). None of
+them changed a file outside `.schaukasten`. What they had to work around in the tool, and what is fixed since: pictures
+taken mid-fade, crops as large as a toaster's empty layer, one component's storage or theme reaching the next, blank
+pictures counted as rendered, errors hidden on React 18.
+
+VS Code cuts a hover's text at 100,000 characters, picture included, so large pictures are sent as WebP.
 
 ## Other systems
 

@@ -16,6 +16,7 @@ export const Button = ({ kind, children }: { kind: "one" | "two"; children: stri
 export const Theme = createContext<{ color: string } | null>(null);
 export const Themed = (): ReactElement => <b style={{ color: useContext(Theme)!.color }}>themed</b>;`,
   "src/Nothing.tsx": "export const Nothing = (): null => null;",
+  "src/Blank.tsx": 'import type { ReactElement } from "react";\nexport const Blank = (): ReactElement => <div style={{ width: 90, height: 40, background: "#fff" }} />;',
 };
 const project = (more: Record<string, string> = {}, react = "react") => {
   const dir = mkdtempSync(join(tmpdir(), "schaukasten-test-"));
@@ -33,16 +34,16 @@ const statuses = async (dir: string) => {
 
 test.skipIf(!findChrome())("what renders, what fails and why; then with a wrapper", { timeout: 60_000 }, async () => {
   const bare = await statuses(project());
-  expect(bare.of).toEqual({ Button: "ok", Themed: "error", Nothing: "empty" });
+  expect(bare.of).toEqual({ Button: "ok", Themed: "error", Nothing: "empty", Blank: "empty" });
   expect(bare.text).toContain("Cannot read properties of null (reading 'color')");
   const wrapped = await statuses(project({
     ".schaukasten/wrapper.tsx": 'import { Theme } from "../src/Themed";\nexport default ({ children }) => <Theme.Provider value={{ color: "red" }}>{children}</Theme.Provider>;',
   }));
-  expect(wrapped.of).toEqual({ Button: "ok", Themed: "ok", Nothing: "empty" });
+  expect(wrapped.of).toEqual({ Button: "ok", Themed: "ok", Nothing: "empty", Blank: "empty" });
 });
 
 test.skipIf(!findChrome())("React 18: a component that throws is an error, not an empty one", { timeout: 60_000 }, async () => {
   const { of, text } = await statuses(project({}, "react-18"));
-  expect(of).toEqual({ Button: "ok", Themed: "error", Nothing: "empty" });
+  expect(of).toEqual({ Button: "ok", Themed: "error", Nothing: "empty", Blank: "empty" });
   expect(text).toContain("Cannot read properties of null (reading 'color')");
 });

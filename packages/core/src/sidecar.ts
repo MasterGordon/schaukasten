@@ -51,7 +51,9 @@ const render = async (found: Found, size: Size): Promise<{ shown: Shown; data: s
   clip = at;
   scale = fit * size.scale;
   const data = await host.shoot(page, clip, scale);
-  const shown = { name: found.name, width: at.width * fit, height: at.height * fit, image: Buffer.from(data, "base64") };
+  let image = Buffer.from(data, "base64");
+  for (const quality of [90, 70, 40]) if (image.length > (size.maxBytes ?? Infinity)) image = Buffer.from(await host.shoot(page, clip, scale, quality), "base64");
+  const shown = { name: found.name, width: at.width * fit, height: at.height * fit, image };
   frames.set(key(found, size), shown);
   return { shown, data };
 };

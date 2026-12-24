@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "./path.ts";
 import type { Page } from "./browser.ts";
 import { Host } from "./host.ts";
+import { blank } from "./png.ts";
 import { files, FOLDER } from "./project.ts";
 import { exportsOf } from "./source.ts";
 import type { Component } from "./types.ts";
@@ -60,10 +61,12 @@ export const check = async ({ dir: at, tools, only, sample, say = () => {} }: Ch
     r.within = got.status === "error" ? got.within : undefined;
     r.html = got.status === "empty" ? got.html : undefined;
     if (got.status === "ok") {
+      const picture = Buffer.from(await host.shoot(page, got), "base64");
+      if (blank(picture)) { r.status = "empty"; return false; }
       r.width = Math.round(got.width);
       r.height = Math.round(got.height);
       r.image = (r.file.replace(/\.[jt]sx$/, "") + "." + r.label).replace(/[^\w.-]+/g, "-") + ".png";
-      writeFileSync(join(out, r.image), Buffer.from(await host.shoot(page, got), "base64"));
+      writeFileSync(join(out, r.image), picture);
     }
     return got.status === "error" && !!got.hung;
   };

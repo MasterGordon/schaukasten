@@ -1,6 +1,6 @@
 // One project being shown: its Vite server, a Chrome, the type checker, and the pages components render on.
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, served, slash } from "./path.ts";
 import { Worker } from "node:worker_threads";
@@ -17,6 +17,16 @@ const literal = (f: string) => f.replace(/[\\()[\]{}!*?+@$]/g, "\\$&");
 const within = <T>(work: Promise<T>, ms: number, why: string) => {
   let timer: NodeJS.Timeout;
   return Promise.race([work, new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error(why)), ms); })]).finally(() => clearTimeout(timer));
+};
+
+const SCRATCH = "schaukasten-";
+/** What processes that crashed left behind. */
+const sweep = () => {
+  for (const name of readdirSync(tmpdir())) {
+    const pid = Number(new RegExp("^" + SCRATCH + "(\\d+)-").exec(name)?.[1]);
+    if (!pid) continue;
+    try { process.kill(pid, 0); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ESRCH") rmSync(join(tmpdir(), name), { recursive: true, force: true }); }
+  }
 };
 
 export type Outcome =
@@ -36,7 +46,7 @@ export class Host {
   /** What was served with; set once started. */
   served = { kind: "", dropped: [] as string[], styles: [] as string[] };
   private say: (...words: unknown[]) => void;
-  private scratch = mkdtempSync(join(tmpdir(), "schaukasten-"));
+  private scratch = mkdtempSync(join(tmpdir(), SCRATCH + process.pid + "-"));
   private browser: Browser;
   private worker: Worker;
   private asks = new Map<number, (c: Component[] | undefined) => void>();
@@ -81,6 +91,7 @@ export class Host {
     const config = await this.config;
     const { vite, kind, dropped, config: base } = await viteOf(this.dir, config, sources.map((f) => relative(this.dir, f)));
     this.say("vite config");
+    setTimeout(() => { try { sweep(); } catch {} }, 5000).unref();
     this.root = resolve(this.dir, base.root ?? ".");
     const own = (name: string) => join(this.dir, FOLDER, name);
     const styles = config.css?.map((f) => (f.startsWith(".") || existsSync(join(this.dir, f)) ? resolve(this.dir, f) : f)) ?? globalStyles(this.dir);
@@ -96,7 +107,8 @@ export class Host {
     this.server = await vite.createServer(vite.mergeConfig(base, {
       configFile: false, root: this.root, base: "/", mode: "development", cacheDir: join(this.scratch, "vite"), logLevel: "silent", clearScreen: false, appType: "custom",
       server: { host: "127.0.0.1", port: 0, hmr: false, ...(!watch && { watch: null }) },
-      optimizeDeps: { entries: entries.map(literal), include: ["react", "react-dom", "react-dom/client"] },
+      // With what the setup imports: found later, it would have Vite bundle a second time.
+      optimizeDeps: { entries: [...entries, ...entries.map((f) => this.fixtureOf(f)), ...["setup.ts", "wrapper.tsx"].map(own)].filter((f) => f !== undefined && existsSync(f)).map((f) => literal(f!)), include: ["react", "react-dom", "react-dom/client"] },
       plugins: [this.plugin()],
     })).catch((e: Error) => { throw new Error("Vite does not start: " + e.message); });
     await this.server.listen(0);
@@ -229,8 +241,9 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
   }
   private cleaned(o: Outcome): Outcome { return o.status === "error" ? { ...o, message: this.tidy(o.message) } : o; }
 
-  async shoot(page: Page, clip: { x: number; y: number; width: number; height: number }, scale = 1) {
-    const { data } = await page.send("Page.captureScreenshot", { format: "png", optimizeForSpeed: true, clip: { ...clip, width: Math.max(1, clip.width), height: Math.max(1, clip.height), scale } });
+  /** A PNG, or a WebP of the quality given. */
+  async shoot(page: Page, clip: { x: number; y: number; width: number; height: number }, scale = 1, quality?: number) {
+    const { data } = await page.send("Page.captureScreenshot", { ...(quality ? { format: "webp", quality } : { format: "png", optimizeForSpeed: true }), clip: { ...clip, width: Math.max(1, clip.width), height: Math.max(1, clip.height), scale } });
     return data as string;
   }
   /** A picture of a page of its own, whole. */

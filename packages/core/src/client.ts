@@ -1,6 +1,19 @@
 // Starts a sidecar and talks to it. Nothing here knows an editor, and nothing heavy is imported.
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { existsSync } from "node:fs";
+import { delimiter, join } from "node:path";
 import { decoder, type Header, type Size } from "./protocol.ts";
+
+let node: string | undefined;
+/** The user's own Node if it is new enough, else what runs this. Native modules a project's Vite plugins load, such as
+ *  sharp, can crash in an editor's Electron. */
+export const findNode = () => {
+  if (node) return node;
+  const found = (process.env.PATH ?? "").split(delimiter).filter(Boolean).map((d) => join(d, process.platform === "win32" ? "node.exe" : "node")).find((f) => existsSync(f));
+  const [major = 0, minor = 0] = found ? (/^v(\d+)\.(\d+)/.exec(spawnSync(found, ["--version"], { encoding: "utf8", timeout: 3000, windowsHide: true }).stdout ?? "") ?? []).slice(1).map(Number) : [];
+  // 22.18 is the first to load .schaukasten/config.ts as it is.
+  return (node = found && (major > 22 || (major === 22 && minor >= 18)) ? found : process.execPath);
+};
 
 export type Preview = { kind: "frame"; name: string; width: number; height: number; image: Buffer } | { kind: "none" } | { kind: "error"; name?: string; message: string };
 export type Options = {
@@ -20,7 +33,7 @@ export class Client {
   private asks = 0;
   private waiting = new Map<number, (p: Preview) => void>();
   constructor({ sidecar, project, tools, env, log, exited }: Options) {
-    this.child = spawn(process.execPath, [sidecar, project, ...(tools ? [tools] : [])], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, env: { ...process.env, ...env } });
+    this.child = spawn(findNode(), [sidecar, project, ...(tools ? [tools] : [])], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, env: { ...process.env, ...env } });
     this.child.stdout!.on("data", decoder((h, payload) => this.receive(h, payload, log)));
     this.child.stderr!.on("data", (d) => log?.(String(d).trimEnd()));
     this.child.stdin!.on("error", () => {});
@@ -30,7 +43,7 @@ export class Client {
       exited?.();
     };
     this.child.on("error", (e) => gone(e.message));
-    this.child.on("exit", (code) => gone("the preview process ended (" + code + ")"));
+    this.child.on("exit", (code, signal) => gone("the preview process ended (" + (signal ?? code) + ")"));
   }
   private receive(h: Header, image: Buffer, log?: (line: string) => void) {
     if (h.kind === "log") return log?.(h.message);
