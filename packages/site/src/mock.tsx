@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Example, Try } from "./examples.ts";
 import { tokens } from "./highlight.ts";
+import { FileIcon, Icon } from "./icons.tsx";
 import { find, near, propsOf, type Found } from "./read.ts";
 import { draw, ready, WRAPPER, type Ask, type Files } from "./run.ts";
 
@@ -156,17 +157,24 @@ export const Mock = ({ files: first, open: opened, tries, side, auto, setup }: E
     <>
       <div class={"mock" + (side ? " with-side" : "")} ref={root} onPointerDown={() => { touched.current = true; setPointer(undefined); }} onKeyDown={(e) => e.key === "Escape" && setTip(undefined)}>
         {!side && (
+          <div class="activity" aria-hidden="true">
+            <Icon name="files" /><Icon name="search" /><Icon name="source" /><Icon name="debug" /><Icon name="extensions" /><i /><Icon name="account" /><Icon name="gear" />
+          </div>
+        )}
+        {!side && (
           <div class="files" aria-hidden="true">
-            <b>shop</b>
-            {Object.keys(files).sort().map((f) => <button key={f} tabIndex={-1} data-open={f === open} class={f.endsWith(".css") ? "css" : "tsx"} onClick={() => go(f)}>{f}</button>)}
+            <p>Explorer <Icon name="more" /></p>
+            <b><Icon name="chevron" /> shop</b>
+            {Object.keys(files).sort().map((f) => <button key={f} tabIndex={-1} data-open={f === open} onClick={() => go(f)}><FileIcon file={f} />{f}</button>)}
           </div>
         )}
         <div class="main-part">
         <div class="tabs" role="tablist">
           {Object.keys(files).map((f) => (
-            <button key={f} role="tab" aria-selected={f === open} class={f.endsWith(".css") ? "css" : "tsx"} onClick={() => go(f)}>{f}{files[f] !== (first[f] ?? setup?.[f]) && <i title="Not saved" />}</button>
+            <button key={f} role="tab" aria-selected={f === open} onClick={() => go(f)}><FileIcon file={f} />{f}<Icon name={files[f] !== (first[f] ?? setup?.[f]) ? "dot" : "close"} /></button>
           ))}
-          {side && <span class="aside">Preview</span>}
+          <span class="actions" aria-hidden="true"><Icon name="preview" /><Icon name="split" /><Icon name="more" /></span>
+          {side && <span class="aside"><Icon name="preview" />Preview<Icon name="close" /></span>}
         </div>
         <div class="body" ref={body}>
           <div class="code" onScroll={() => setTip(undefined)}>
@@ -189,7 +197,7 @@ export const Mock = ({ files: first, open: opened, tries, side, auto, setup }: E
         </div>
         </div>
         {setup && <div class="agent" role="log">{said ? PROMPT.slice(0, said).map((l) => <div key={l}>{l}</div>) : <div class="idle">Your coding agent waits for a prompt.</div>}</div>}
-        <div class="status"><span>Schaukasten</span>{!side && <span>{changed ? "Unsaved changes count, too" : "Hover a component's name"}</span>}{side && <span>The code and the preview are both live</span>}</div>
+        <div class="status"><span><Icon name="remote" /> <Icon name="error" />0 <Icon name="warning" />0</span>{!side && <span>{changed ? "Unsaved changes count, too" : "Hover a component's name"} <Icon name="bell" /></span>}{side && <span>The code and the preview are both live <Icon name="bell" /></span>}</div>
       </div>
       <div class={"tries" + (side && !changed ? " none" : "")}>
         {setup && <button class="main" disabled={said > 0} onClick={answer}>Copy setup prompt and paste it</button>}

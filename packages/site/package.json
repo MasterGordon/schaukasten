@@ -12,6 +12,7 @@
   },
   "devDependencies": {
     "@fontsource-variable/schibsted-grotesk": "^5.2.0",
+    "@vscode/codicons": "0.0.46-24",
     "@types/node": "catalog:",
     "preact": "^11.3.0",
     "sucrase": "^3.35.1",
