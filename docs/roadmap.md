@@ -23,9 +23,9 @@ Done when: a fresh agent sets up a project from the copied prompt, with nothing 
 
 ## 3. Side panel
 
-- [ ] "Open Preview": the component live in a panel, with clicks, typing and animation
-- [ ] Follows the cursor and updates while typing
-- [ ] Pick a variant; switch between light and dark
+- [x] "Open Preview": the component live in a panel, with clicks, typing and animation
+- [x] Follows the cursor and updates while typing
+- [x] Pick a variant; switch between light and dark
 
 Done when: BounceImg bounces on a click and a dialog can be opened and closed.
 

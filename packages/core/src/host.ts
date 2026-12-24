@@ -1,5 +1,6 @@
 // One project being shown: its Vite server, a Chrome, the type checker, and the pages components render on.
 import { spawn } from "node:child_process";
+import { createServer } from "node:net";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, served, slash } from "./path.ts";
@@ -18,6 +19,11 @@ const within = <T>(work: Promise<T>, ms: number, why: string) => {
   let timer: NodeJS.Timeout;
   return Promise.race([work, new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error(why)), ms); })]).finally(() => clearTimeout(timer));
 };
+
+/** Asked for port 0, Vite takes 5173: the one the project's own dev server wants. */
+const freePort = () => new Promise<number>((done, fail) => {
+  const s = createServer().on("error", fail).listen(0, "127.0.0.1", () => { const { port } = s.address() as { port: number }; s.close(() => done(port)); });
+});
 
 const SCRATCH = "schaukasten-";
 /** What processes that crashed left behind. */
@@ -109,12 +115,12 @@ export class Host {
     this.served = { kind, dropped, styles: this.globals.filter((g) => g.what === "style").map((g) => g.name) };
     this.server = await vite.createServer(vite.mergeConfig(base, {
       configFile: false, root: this.root, base: "/", mode: "development", cacheDir: join(this.scratch, "vite"), logLevel: "silent", clearScreen: false, appType: "custom",
-      server: { host: "127.0.0.1", port: 0, hmr: false, ...(!watch && { watch: null }) },
+      server: { host: "127.0.0.1", port: await freePort(), strictPort: false, hmr: false, ...(!watch && { watch: null }) },
       // With what the setup imports: found later, it would have Vite bundle a second time.
       optimizeDeps: { entries: [...entries, ...entries.map((f) => this.fixtureOf(f)), at("setup.ts"), at("wrapper.tsx")].filter((f) => f !== undefined && existsSync(f)).map((f) => literal(f!)), include: ["react", "react-dom", "react-dom/client"] },
       plugins: [this.plugin()],
     })).catch((e: Error) => { throw new Error("Vite does not start: " + e.message); });
-    await this.server.listen(0);
+    await this.server.listen();
     this.address = "http://127.0.0.1:" + this.server.httpServer.address().port;
     this.say("vite");    if (watch) this.server.watcher.add(join(this.dir, FOLDER));
     if (watch) for (const event of ["change", "add", "unlink"]) this.server.watcher.on(event, (at: string) => { const f = slash(at); this.overlays.delete(f); this.changed(f); this.onChange(f); if (own.some((o) => f === o)) this.onSetup(); });
@@ -148,8 +154,10 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
       },
       configureServer: (s: any) => {
         s.middlewares.use((req: any, res: any, next: any) => {
-          if (req.url !== PRE) return next();
+          if (req.url !== PRE && req.url !== PRE + "live") return next();
           res.setHeader("content-type", "text/html");
+          // In an editor nothing else keeps it from the network, or other pages from framing it.
+          if (req.url !== PRE) res.setHeader("content-security-policy", "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'; frame-ancestors vscode-webview: vscode-file: https://*.vscode-cdn.net");
           res.end(this.html());
         });
       },
@@ -163,12 +171,18 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
     if (!got) this.typed.set(file, (got = new Promise((done) => { this.asks.set(++this.count, done); this.worker.postMessage({ id: this.count, file }); })));
     return got;
   }
-  /** Buffer text that is not the file's; the last newline aside, which some editors leave out. */
-  edited(file: string, text: string) {
-    if (text.trimEnd() === this.sourceOf(file).trimEnd()) return false;
-    this.overlays.set(file, text);
-    this.changed(file);
-    return true;
+  /** Takes the unsaved buffers, by path. One no longer among them was saved or undone. The last newline does not count:
+   *  some editors leave it out. */
+  edited(now: Record<string, string> = {}) {
+    const files = new Set([...this.overlays.keys(), ...Object.keys(now)].filter((f) => {
+      const text = now[f];
+      if (text === undefined) return this.overlays.delete(f);
+      if (text.trimEnd() === this.sourceOf(f).trimEnd()) return false;
+      this.overlays.set(f, text);
+      return true;
+    }));
+    for (const f of files) this.changed(f);
+    return files.size > 0;
   }
   private changed(file: string) {
     this.stale(file);
@@ -210,7 +224,13 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
       return { what: g.name, why: this.tidy((await failure(url)) ?? (isAbsolute(g.target) ? await failure(served(g.target)) : undefined) ?? message) };
     }));
   }
-  private tidy(text: string) { return text.replaceAll(this.address, "").replaceAll(this.root + "/", "").slice(0, 600); }
+  private tidy(text: string) {
+    // What a transform says over many lines, drawn: its first reason and where.
+    const [, rolldown, at] = /^Transform failed[^\n]*\n+\[\w+\] (?:Error: )?([^\n]+)\n[^\n[]*\[ (\S+:\d+:\d+) \]/.exec(text) ?? [];
+    const [, where, esbuild] = /^Transform failed[^\n]*\n+(\S+:\d+:\d+): ERROR: ([^\n]+)/.exec(text) ?? [];
+    if (rolldown || esbuild) text = `${rolldown ?? esbuild} (${at ?? where})`;
+    return text.replaceAll(this.address, "").replaceAll(this.root + "/", "").slice(0, 600);
+  }
   /** Why a module did not load: what Vite says about the one it could not serve. */
   private async reason(page: Page, message: string) {
     if (/dynamically imported module|Outdated/.test(message))
@@ -221,8 +241,8 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
     return message;
   }
 
-  /** Renders a component on a page and says where it is. */
-  async show(page: Page, { file, name, usage }: Found, label = name): Promise<Outcome> {
+  /** What a page is asked to show. */
+  private async asked({ file, name, usage }: Found, label = name) {
     const source = this.sourceOf(file), fixture = this.fixtureOf(file);
     let url = this.urls.get(file);
     if (!url) this.urls.set(file, (url = PRE + "c" + this.urls.size + ".js"));
@@ -238,13 +258,21 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
         if (choices.length) p.choices = [...new Set(choices)];
       }
     if (label === "default") label = [...exportsOf(source)].find(([, as]) => as === "default")?.[0] ?? label;
+    return {
+      file, url: this.stamped(url), name, label, usage, component,
+      styles: this.globals.filter((g) => g.what === "style").map((g) => this.stamped(g.url)).filter((u) => u.includes("?t=")),
+      play: /from "(motion|framer-motion)/.test(source) && /\banimate\(/.test(source) && /onClick/.test(source),
+    };
+  }
+  /** For a page in an editor's own frame: its address, and what to post to it. */
+  async live(found: Found) { return { address: this.address + PRE + "live", ask: await this.asked(found) }; }
+
+  /** Renders a component on a page and says where it is. */
+  async show(page: Page, found: Found, label?: string): Promise<Outcome> {
+    const ask = await this.asked(found, label);
     this.missing.get(page)!.length = 0;
     try {
-      return this.cleaned(await within(page.call("window.__show", {
-        url: this.stamped(url), name, label, usage, component,
-        styles: this.globals.filter((g) => g.what === "style").map((g) => this.stamped(g.url)).filter((u) => u.includes("?t=")),
-        play: /from "(motion|framer-motion)/.test(source) && /\banimate\(/.test(source) && /onClick/.test(source),
-      }), LIMIT, "it hangs: no answer in 12 s"));
+      return this.cleaned(await within(page.call("window.__show", ask), LIMIT, "it hangs: no answer in 12 s"));
     } catch (e) {
       const message = String((e as Error).message).replace(/^\w*Error: /, "").split("\n    at ")[0]!;
       return { status: "error", message: this.tidy(await this.reason(page, message)), hung: message.startsWith("it hangs") };

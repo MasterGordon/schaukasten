@@ -2,7 +2,8 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { decoder, type Header, type Size } from "./protocol.ts";
+import { decoder, type Edits, type Header, type Panel, type Size } from "./protocol.ts";
+export type { Panel };
 
 /** The project a file is shown by: the nearest folder above it with a setup in .schaukasten, else its package. */
 export const projectOf = (file: string) => {
@@ -69,13 +70,17 @@ export type Options = {
   env?: NodeJS.ProcessEnv;
   log?: (line: string) => void;
   exited?: () => void;
+  /** What a panel shows, now and after every change. */
+  panel?: (p: Panel) => void;
 };
 
 export class Client {
   private child: ChildProcess;
   private asks = 0;
   private waiting = new Map<number, (p: Preview) => void>();
-  constructor({ sidecar, project, tools, env, log, exited }: Options) {
+  private onPanel?: (p: Panel) => void;
+  constructor({ sidecar, project, tools, env, log, exited, panel }: Options) {
+    this.onPanel = panel;
     this.child = spawn(findNode(), [sidecar, project, ...(tools ? [tools] : [])], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, env: { ...process.env, ...env } });
     this.child.stdout!.on("data", decoder((h, payload) => this.receive(h, payload, log)));
     this.child.stderr!.on("data", (d) => log?.(String(d).trimEnd()));
@@ -90,12 +95,13 @@ export class Client {
   }
   private receive(h: Header, image: Buffer, log?: (line: string) => void) {
     if (h.kind === "log") return log?.(h.message);
+    if (h.kind === "panel") return this.onPanel?.(h);
     this.waiting.get(h.id)?.(h.kind === "frame" ? { ...h, image } : h);
     this.waiting.delete(h.id);
   }
   private send(message: object) { this.child.stdin!.write(JSON.stringify(message) + "\n"); }
   open(path: string, size: Size) { this.send({ op: "open", path, ...size }); }
-  show(at: { path: string; line: number; column: number; text?: string }, size: Size): Promise<Preview> {
+  show(at: { path: string; line: number; column: number; edits?: Edits }, size: Size): Promise<Preview> {
     const id = ++this.asks;
     return new Promise((done) => {
       // A later show takes an earlier one's place in the sidecar, which then leaves it unanswered.
@@ -104,5 +110,7 @@ export class Client {
       this.send({ op: "show", id, ...at, ...size });
     });
   }
+  panel(at: { path?: string; line?: number; column?: number; edits?: Edits } = {}) { this.send({ op: "panel", ...at }); }
+  unloaded() { this.send({ op: "unloaded" }); }
   dispose() { this.child.stdin!.end(); }
 }

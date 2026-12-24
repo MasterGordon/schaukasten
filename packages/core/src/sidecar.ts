@@ -4,7 +4,7 @@ import { relative, slash } from "./path.ts";
 import type { Page } from "./browser.ts";
 import { Host } from "./host.ts";
 import { encode, type Request, type Size } from "./protocol.ts";
-import { exportsOf, find, type Found } from "./source.ts";
+import { exportsOf, find, near, type Found } from "./source.ts";
 
 const [, , dir, tools] = process.argv;
 if (!dir) throw new Error("usage: sidecar <package folder> [folder for tools]");
@@ -31,7 +31,8 @@ const start = (file: string) => (begun ??= (async () => {
 
 type Shown = { name: string; width: number; height: number; image: Buffer };
 const frames = new Map<string, Shown>();
-host.onChange = () => frames.clear();
+let later: NodeJS.Timeout;
+host.onChange = () => { frames.clear(); clearTimeout(later); if (paneled) later = setTimeout(() => panel().catch(say), 30); };
 host.onGone = (why) => { say(why); setTimeout(quit, 100); };
 // The next hover starts another process, with the setup as it is then.
 host.onSetup = () => { exclusive(async () => { say("the setup changed"); quit(); }); };
@@ -46,7 +47,7 @@ const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
   return next;
 };
 
-const render = async (found: Found, size: Size): Promise<{ shown: Shown; data: string } | { error?: string }> => {
+const attempt = async (found: Found) => {
   let at = await host.show(page, found);
   // A dependency found late has Vite bundle again, and the page's old copies are gone: once more on a new page.
   if (at.status === "error") {
@@ -55,6 +56,10 @@ const render = async (found: Found, size: Size): Promise<{ shown: Shown; data: s
   }
   // Data that took its time while everything started.
   if (at.status === "empty") at = await host.show(page, found);
+  return at;
+};
+const render = async (found: Found, size: Size): Promise<{ shown: Shown; data: string } | { error?: string }> => {
+  const at = await attempt(found);
   if (at.status !== "ok") return { error: at.status === "error" ? at.message : at.status === "empty" ? "it renders nothing that can be seen" : undefined };
   fit = Math.min(1, size.maxWidth / at.width, size.maxHeight / at.height);
   clip = at;
@@ -71,8 +76,8 @@ const frame = (id: number, { image, ...of }: Shown) => send({ kind: "frame", id,
 const show = async (ask: Extract<Request, { op: "show" }>) => {
   current = ask.id;
   const t = performance.now();
-  if (ask.text !== undefined && host.edited(ask.path, ask.text)) frames.clear();
-  const found = find(ask.path, ask.text ?? host.sourceOf(ask.path), ask.line, ask.column);
+  if (host.edited(ask.edits)) frames.clear();
+  const found = find(ask.path, host.sourceOf(ask.path), ask.line, ask.column);
   const told = (what: string) => say("show", found?.name ?? "nothing", (performance.now() - t).toFixed(0) + " ms" + what);
   if (!found) return send({ kind: "none", id: ask.id });
   const as = key(found, ask), cached = frames.get(as);
@@ -127,6 +132,30 @@ const open = async (ask: Extract<Request, { op: "open" }>) => {
   say("opened", relative(dir, ask.path));
 };
 
+let paneled: Found | undefined;
+const panel = async (ask?: Extract<Request, { op: "panel" }>, reload = false) => {
+  if (ask && !ask.path) return void (paneled = undefined);
+  if (ask?.path) {
+    if (host.edited(ask.edits)) frames.clear();
+    paneled = near(ask.path, host.sourceOf(ask.path), ask.line ?? 0, ask.column ?? 0) ?? paneled;
+  }
+  const found = paneled;
+  if (!found) return send({ kind: "panel" });
+  try {
+    host.typesOf(found.file);
+    await start(found.file);
+    const live = await host.live(found);
+    if (paneled === found) send({ kind: "panel", ...live, reload });
+  } catch (e) { send({ kind: "panel", error: (e as Error).message.split("\n")[0]! }); }
+};
+const unloaded = async () => {
+  const found = paneled;
+  if (!found) return;
+  const got = await exclusive(() => attempt(found));
+  if (paneled !== found) return;
+  if (got.status === "error") send({ kind: "panel", error: got.message }); else await panel(undefined, true);
+};
+
 const pointer = async (m: Extract<Request, { op: "pointer" }>) => {
   if (!current) return;
   const at = m.type === "leave" ? { x: 1, y: 799 } : { x: clip.x + m.x / fit, y: clip.y + m.y / fit };
@@ -138,11 +167,14 @@ const pointer = async (m: Extract<Request, { op: "pointer" }>) => {
 const lines = createInterface({ input: process.stdin });
 lines.on("line", (line) => {
   const m: Request = JSON.parse(line);
-  if ("path" in m) m.path = slash(m.path);
+  if ("path" in m && m.path) m.path = slash(m.path);
+  if ("edits" in m && m.edits) m.edits = Object.fromEntries(Object.entries(m.edits).map(([f, text]) => [slash(f), text]));
   if (m.op === "show") show(m).catch((e) => send({ kind: "error", id: m.id, message: String(e?.message ?? e).split("\n")[0]! }));
   else if (m.op === "open") open(m).catch((e) => say(e));
   else if (m.op === "pointer") pointer(m).catch(() => {});
   else if (m.op === "hide") hide(m.id);
+  else if (m.op === "panel") panel(m).catch(say);
+  else if (m.op === "unloaded") unloaded().catch(say);
 });
 const quit = () => process.exit(0);
 lines.on("close", quit);

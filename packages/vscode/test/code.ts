@@ -45,21 +45,39 @@ export const launch = async (project: string, scratch: string, vsix: string, set
   let output = "";
   for (const s of [child.stdout, child.stderr]) s.on("data", (d) => { output += d; });
 
-  const target = await until("VS Code's window", 30_000, async () => {
+  const targets = async () => {
     const port = readFileSync(join(user, "DevToolsActivePort"), "utf8").split("\n")[0];
-    const all = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as { type: string; url: string; webSocketDebuggerUrl: string }[];
-    return all.find((t) => t.type === "page" && t.url.includes("workbench"));
-  }).catch((e) => { child.kill(); throw new Error(e.message + "\n" + output.slice(-2000)); });
-  const socket = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((done) => { socket.onopen = done; });
-  let asks = 0;
-  const waiting = new Map<number, (r: any) => void>();
-  socket.onmessage = (e) => { const m = JSON.parse(String(e.data)); waiting.get(m.id)?.(m.result ?? m.error); waiting.delete(m.id); };
-  const send = (method: string, params: object = {}) => new Promise<any>((done) => { waiting.set(++asks, done); socket.send(JSON.stringify({ id: asks, method, params })); });
-  const run = async <T>(fn: (...args: any[]) => T, ...args: unknown[]): Promise<Awaited<T>> => {
-    const r = await send("Runtime.evaluate", { expression: `(${fn})(...${JSON.stringify(args)})`, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
-    return r.result?.value;
+    return (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as { type: string; url: string; webSocketDebuggerUrl: string }[];
+  };
+  const attach = async (url: string) => {
+    const socket = new WebSocket(url);
+    await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail; });
+    let asks = 0;
+    const waiting = new Map<number, (r: any) => void>();
+    socket.onmessage = (e) => { const m = JSON.parse(String(e.data)); waiting.get(m.id)?.(m.result ?? m.error); waiting.delete(m.id); };
+    const send = (method: string, params: object = {}) => new Promise<any>((done) => { waiting.set(++asks, done); socket.send(JSON.stringify({ id: asks, method, params })); });
+    const runIn = (contextId?: number) => async <T>(fn: (...args: any[]) => T, ...args: unknown[]): Promise<Awaited<T>> => {
+      const r = await send("Runtime.evaluate", { contextId, expression: `(${fn})(...${JSON.stringify(args)})`, returnByValue: true, awaitPromise: true });
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+      return r.result?.value;
+    };
+    return { socket, send, runIn };
+  };
+  const target = await until("VS Code's window", 30_000, async () => (await targets()).find((t) => t.type === "page" && t.url.includes("workbench")))
+    .catch((e) => { child.kill(); throw new Error(e.message + "\n" + output.slice(-2000)); });
+  const { socket, send, runIn } = await attach(target.webSocketDebuggerUrl), run = runIn();
+  /** Runs in the panel's page, or in the one with its controls, whatever process either is in by now. */
+  const inside = async <T>(part: "page" | "controls", fn: (...args: any[]) => T, ...args: unknown[]): Promise<Awaited<T>> => {
+    const at = (await targets()).find((t) => (part === "page" ? /^http:\/\/127\.0\.0\.1:\d+\//.test(t.url) : t.url.startsWith("vscode-webview://")));
+    if (!at) throw new Error("no " + part + " in " + JSON.stringify((await targets()).map((t) => t.type + " " + t.url.slice(0, 80))));
+    const to = await attach(at.webSocketDebuggerUrl);
+    try {
+      if (part === "page") return await to.runIn()(fn, ...args);
+      // The webview's own page is in a frame in there.
+      const { frameTree } = await to.send("Page.getFrameTree");
+      const { executionContextId } = await to.send("Page.createIsolatedWorld", { frameId: frameTree.childFrames[0].frame.id });
+      return await to.runIn(executionContextId)(fn, ...args);
+    } finally { to.socket.close(); }
   };
   // A window without a screen is tiny.
   await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -117,6 +135,16 @@ export const launch = async (project: string, scratch: string, vsix: string, set
   return {
     run, send, key, sleep, until,
     /** Pastes over the open file and saves it. */
+    inside,
+    /** Clicks what a selector finds in the panel's page, with the mouse. */
+    click: async (selector: string) => {
+      const middle = (s: string) => { const q = document.querySelector(s)!.getBoundingClientRect(); return [q.x, q.y, q.width / 2, q.height / 2]; };
+      const [view, frame, at] = [await run(middle, "iframe.webview"), await inside("controls", middle, "#frame"), await inside("page", middle, selector)];
+      const x = view[0]! + frame[0]! + at[0]! + at[2]!, y = view[1]! + frame[1]! + at[1]! + at[3]!;
+      await mouse("mouseMoved", x, y);
+      for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, x, y, { button: "left", clickCount: 1 });
+    },
+    type: (text: string) => send("Input.insertText", { text }),
     paste: async () => { for (const k of ["a", "v", "s"]) { await key(k, CTRL); await sleep(300); } },
     command: (title: string) => quick(">" + title, [title]),
     open: async (file: string, line?: number) => { await quick(file + (line ? ":" + line : ""), [file.split("/").at(-1)!, file.split("/").slice(0, -1).join("/")], 40_000); await until(file + " in a tab", 10_000, () => run((name) => document.querySelector(".tab.active")?.textContent?.includes(name), file.split("/").at(-1)!)); },

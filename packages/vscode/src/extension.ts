@@ -1,6 +1,7 @@
 import { basename } from "node:path";
 import * as vscode from "vscode";
 import { Client, findNode, projectOf, setup } from "@schaukasten/core/client";
+import { createPanel } from "./panel.ts";
 
 // VS Code cuts a hover's text at 100,000 characters, and the picture is part of it: 4 for every 3 bytes.
 const SIZE = { maxWidth: 480, maxHeight: 280, scale: 2, maxBytes: 70_000 };
@@ -22,7 +23,8 @@ export const activate = (context: vscode.ExtensionContext) => {
         // For when it is VS Code's own executable that runs it.
         env: { ELECTRON_RUN_AS_NODE: "1", ...chromeEnv() },
         log: (line) => log.info(line),
-        exited: () => { if (clients.get(project) === mine) clients.delete(project); },
+        exited: () => { if (clients.get(project) === mine) clients.delete(project); panel.exited(mine); },
+        panel: (p) => panel.show(mine, p),
       }));
       clients.set(project, client);
       log.info(project, "on", findNode());
@@ -51,8 +53,13 @@ export const activate = (context: vscode.ExtensionContext) => {
     vscode.window.showInformationMessage("Setup prompt copied. Paste it into your coding agent.");
   };
 
+  const matters = (d: vscode.TextDocument) => d.uri.scheme === "file" && /\.([cm]?[jt]sx?|css|scss|less)$/.test(d.fileName);
+  const edits = () => Object.fromEntries(vscode.workspace.textDocuments.filter((d) => d.isDirty && matters(d)).map((d) => [d.fileName, d.getText()]));
+  const panel = createPanel(clientOf, matters, edits, copyPrompt);
+
   context.subscriptions.push(
-    log, { dispose: stop },
+    log, { dispose: stop }, panel,
+    vscode.commands.registerCommand("schaukasten.open", panel.open),
     vscode.commands.registerCommand("schaukasten.restart", () => { stop(); opened(vscode.window.activeTextEditor); }),
     vscode.commands.registerCommand("schaukasten.prompt", copyPrompt),
     vscode.commands.registerCommand("schaukasten.log", () => log.show()),
@@ -62,7 +69,7 @@ export const activate = (context: vscode.ExtensionContext) => {
         const word = document.getWordRangeAtPosition(position, /[A-Za-z_$][\w$]*/);
         if (!word || !/^[A-Z]/.test(document.getText(word))) return;
         const { line, character: column } = position;
-        const got = await clientOf(document.fileName)?.show({ path: document.fileName, line, column, ...(document.isDirty && { text: document.getText() }) }, SIZE);
+        const got = await clientOf(document.fileName)?.show({ path: document.fileName, line, column, edits: edits() }, SIZE);
         if (!got || got.kind === "none") return;
         const text = new vscode.MarkdownString();
         if (got.kind === "error") {

@@ -6,6 +6,9 @@ import { flushSync } from "react-dom";
 const stage = document.getElementById("stage");
 const problems = [];
 let Wrap = Fragment, root, failure, player;
+// In an editor's panel: live, and told what to show by the panel around it.
+const panel = window.parent !== window ? window.parent : undefined;
+let shown = false; // what fails from then on, on a click say, is told at once
 
 class Boundary extends Component {
   state = {};
@@ -17,7 +20,7 @@ class Boundary extends Component {
 
 const told = (e) => String(e?.message ?? e);
 const names = (stack) => [...(stack ?? "").matchAll(/^\s+at ([\w$.]+)/gm)].map((m) => m[1]).filter((n) => /^[A-Z]/.test(n) && !/^(Boundary|Suspense)$/.test(n)).slice(0, 4);
-const failed = (e, info) => { failure ??= { message: told(e), within: names(info?.componentStack) }; };
+const failed = (e, info) => { failure ??= { message: told(e), within: names(info?.componentStack) }; if (panel && shown) panel.postMessage({ status: "broke", message: told(e) }, "*"); };
 
 const title = (name) => name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
 const HOUR = 3600e3;
@@ -50,15 +53,15 @@ const sample = (recipe) => {
   }
 };
 
-const elements = (Comp, { component, label, usage }) => {
+const elements = (Comp, { component, label, usage, picked = {} }) => {
   const props = {};
   for (const p of component?.props ?? []) if (!p.optional) props[p.name] = p.choices ? p.choices[0] : sample(p.recipe);
   const make = (extra, text, key) =>
-    component?.children ? h(Comp, { ...props, ...extra, key }, text) : h(Comp, { ...props, ...extra, key });
+    component?.children ? h(Comp, { ...props, ...extra, ...picked, key }, text) : h(Comp, { ...props, ...extra, ...picked, key });
   if (usage) return make(usage.props, usage.children ?? title(label));
   // Every choice of the first prop that has a few: a button's variants side by side.
   const by = component?.props.find((p) => p.choices?.length > 1 && p.choices.length <= 8);
-  if (!by) return make({}, title(label));
+  if (!by || by.name in picked) return make({}, title(label));
   return h("div", { style: { display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" } },
     by.choices.map((choice) => make({ [by.name]: choice }, title(String(choice)), String(choice))));
 };
@@ -95,7 +98,7 @@ const rgba = (color) => {
   return pixel.getImageData(0, 0, 1, 1).data;
 };
 const LEANING = "schaukasten-dark";
-const readable = () => {
+const readable = (theme) => {
   const { body, documentElement: html } = document;
   body.style.background = body.style.color = "";
   if (rgba(getComputedStyle(body).backgroundColor)[3] || rgba(getComputedStyle(html).backgroundColor)[3]) return;
@@ -115,7 +118,7 @@ const readable = () => {
   // Nothing to go by here: like most of the project's other components, or its theme.
   const others = Number(localStorage.getItem(LEANING) ?? 0);
   if (light !== dark) localStorage.setItem(LEANING, String(others + Math.sign(light - dark)));
-  const isDark = (light - dark || others || (html.matches(".dark,[data-theme=dark]") || body.matches(".dark") ? 1 : -1)) > 0;
+  const isDark = theme ? theme === "dark" : (light - dark || others || (html.matches(".dark,[data-theme=dark]") || body.matches(".dark") ? 1 : -1)) > 0;
   body.style.background = isDark ? DARK : LIGHT;
   if (isDark && plain === "rgb(0, 0, 0)") body.style.color = "#ffffffe6";
 };
@@ -138,23 +141,39 @@ const restore = () => {
     for (const [k, v] of had) if (e.getAttribute(k) !== v) e.setAttribute(k, v);
   });
 };
+// The ways projects say light or dark; prefers-color-scheme comes from the panel, and the wrapper gets it as a prop.
+const themed = (theme) => {
+  if (!theme) return;
+  const [html, body] = roots, other = theme === "dark" ? "light" : "dark";
+  for (const e of roots) if (e.classList.contains(other)) e.classList.replace(other, theme);
+  html.classList.add(theme);
+  html.style.colorScheme = theme;
+  html.dataset.theme = theme;
+  for (const e of [html, body]) for (const { name, value } of [...e.attributes]) if (name.startsWith("data-") && value === other) e.setAttribute(name, theme);
+};
 const frame = () => new Promise((done) => requestAnimationFrame(() => done()));
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 window.__hide = () => { clearInterval(player); root?.unmount(); root = undefined; };
 window.__show = async (ask) => {
-  window.__hide();
-  restore();
-  failure = undefined;
+  const clean = () => { window.__hide(); restore(); themed(ask.theme); failure = undefined; shown = false; };
+  // In a panel the last one stays until the next is loaded, or for good when that does not load.
+  if (!panel) clean();
   // Styles that changed with a source: a new Tailwind class.
   for (const url of ask.styles ?? []) await import(/* @vite-ignore */ url);
   const { M, F } = await import(/* @vite-ignore */ ask.url);
+  if (panel) {
+    // What the frame around it says arrives a moment later.
+    const to = matchMedia("(prefers-color-scheme: " + (ask.theme ?? "light") + ")");
+    for (let i = 0; !to.matches && i < 20; i++) await wait(15);
+    clean();
+  }
   const Comp = M[ask.name], made = ask.usage ? undefined : F?.[ask.name];
   if (!made && (!Comp || !/^(function|object)$/.test(typeof Comp) || (typeof Comp === "object" && !Comp.$$typeof))) return { status: "skip" };
   if (Comp?.$$typeof === Symbol.for("react.context") && !made) return { status: "skip" };
   stage.style.width = "";
   root = createRoot(stage, { onUncaughtError: failed, onCaughtError: failed, onRecoverableError() {} });
-  try { flushSync(() => root.render(h(Boundary, null, h(Wrap, null, h(Suspense, { fallback: h("i", { "data-waiting": "" }) }, made ? h(made) : elements(Comp, ask)))))); } catch (e) { failed(e); }
+  try { flushSync(() => root.render(h(Boundary, null, h(Wrap, Wrap === Fragment ? null : { theme: ask.theme }, h(Suspense, { fallback: h("i", { "data-waiting": "" }) }, made ? h(made) : elements(Comp, ask)))))); } catch (e) { failed(e); }
   const error = () => failure && { status: "error", ...failure };
   if (failure) return error();
   const images = [...document.images].filter((i) => !i.complete);
@@ -163,7 +182,7 @@ window.__show = async (ask) => {
   // Nothing yet: what is loaded lazily, or shown by an effect.
   for (const end = performance.now() + (stage.querySelector("[data-waiting]") ? 4000 : 500); !failure && !at?.painted && performance.now() < end; at = box()) await wait(30);
   if (!at || at.r - at.l < 24 || /(^|\s)w-full(\s|$)/.test(stage.firstElementChild?.className ?? "")) { stage.style.width = "560px"; await frame(); at = box(); }
-  for (let i = 0, same = 0; same < 3 && i < 30; i++) {
+  if (!panel) for (let i = 0, same = 0; same < 3 && i < 30; i++) {
     settle();
     await frame();
     const next = box();
@@ -174,7 +193,8 @@ window.__show = async (ask) => {
   if (stage.querySelector("[data-waiting]")) return { status: "error", message: "it never stops loading (a Suspense that does not resolve)", within: [] };
   if (!at) return { status: "empty", html: stage.innerHTML.slice(0, 200) };
   if (!at.painted) return { status: "empty", html: stage.innerHTML.slice(0, 200) };
-  readable();
+  readable(ask.theme);
+  if (panel) return { status: "ok", controls: made ? [] : (ask.component?.props ?? []).filter((p) => p.type === "boolean" || (p.choices?.length > 1 && p.choices.length <= 20)).slice(0, 8).map((p) => ({ name: p.name, choices: p.choices })) };
   // One that animates on a press is pressed.
   if (ask.play) {
     const press = () => (stage.querySelector("img,button,[role=button],[onclick]") ?? stage.firstElementChild)?.click();
@@ -198,4 +218,30 @@ for (const [what, url] of window.__globals) {
     if (what === "wrapper") Wrap = module.default;
   } catch (e) { problems.push([what, told(e), url]); }
 }
-window.__schaukastenReady(JSON.stringify(problems));
+window.__schaukastenReady?.(JSON.stringify(problems));
+
+if (panel) {
+  let next, busy = false;
+  addEventListener("message", async (e) => {
+    if (e.source !== panel) return;
+    next = e.data;
+    if (busy) return;
+    for (busy = true; next; ) {
+      const ask = next;
+      next = undefined;
+      // One that does not load: the sidecar knows why.
+      const got = await window.__show(ask).catch((e) => ({ status: "unloaded", message: told(e) }));
+      shown = got.status === "ok";
+      if (!next) panel.postMessage(got, "*");
+    }
+    busy = false;
+  });
+  // The editor's shortcuts, which a frame in a frame would swallow; not those for the text in a field.
+  addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || !(e.ctrlKey || e.metaKey || /^F\d/.test(e.key)) || (!e.shiftKey && /^[acvxyz]$/i.test(e.key))) return;
+    const { key, code, keyCode, ctrlKey, metaKey, shiftKey, altKey } = e;
+    e.preventDefault();
+    panel.postMessage({ status: "key", key: { key, code, keyCode, ctrlKey, metaKey, shiftKey, altKey } }, "*");
+  });
+  panel.postMessage({ status: "ready", problems: problems.map(([what, message]) => what + ": " + message) }, "*");
+}

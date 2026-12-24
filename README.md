@@ -6,7 +6,7 @@ Hover a React component's name and see it, rendered by the project's own Vite.
 | --- | --- |
 | `packages/core` | The previews: serving a project, sampling props from its types, rendering in Chrome. `sidecar` is the process an editor starts, `protocol` how it talks, `client` a small client for Node. No editor in it. |
 | `packages/cli` | `schaukasten check` renders every component and says what fails, by cause. `schaukasten init` prints the same as a prompt for a coding agent. |
-| `packages/vscode` | The VS Code extension: starts the sidecar and puts its pictures in the hover. |
+| `packages/vscode` | The VS Code extension: starts the sidecar, puts its pictures in the hover, and shows the component at the cursor live in a side panel. |
 
 ## Work on it
 
@@ -21,7 +21,7 @@ Node 24 or newer, and Chrome, Chromium or Edge (`SCHAUKASTEN_CHROME` names anoth
 
 ## What a project can add
 
-`.schaukasten/` in a package, all of it optional: `wrapper.tsx` (the app's providers), `setup.ts` (globals, mocked
+`.schaukasten/` in a package, all of it optional: `wrapper.tsx` (the app's providers; gets `theme`, "light" or "dark" once chosen in the panel), `setup.ts` (globals, mocked
 requests), `config.ts` (styles, files, Vite overrides), `fixtures/<path of a component's file>` (examples).
 
 A coding agent can write it: "Schaukasten: Copy Setup Prompt" in VS Code checks the project and copies what to paste.

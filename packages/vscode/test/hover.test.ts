@@ -28,6 +28,25 @@ export const Page = () => (
   "src/Late.tsx": 'import { useEffect, useState } from "react";\nlet data = "";\nsetTimeout(() => { data = "here"; }, 700);\nexport const Late = () => {\n  const [got, set] = useState(data);\n  useEffect(() => { const t = setInterval(() => set(data), 20); return () => clearInterval(t); }, []);\n  return got ? <div style={{ width: 120, height: 60, background: "blue" }} /> : null;\n};\nexport const Never = () => null;\n',
   "src/Themed.tsx": 'import { useContext } from "react";\nimport { Theme } from "./theme";\nexport const Themed = () => {\n  const color = useContext(Theme);\n  if (!color) throw new Error("no theme");\n  return <div style={{ width: 120, height: 60, background: color }} />;\n};\n',
   "src/theme.ts": 'import { createContext } from "react";\nexport const Theme = createContext("");\n',
+  "src/Counter.tsx": `import { useContext, useState } from "react";
+import { Theme } from "./theme";
+import { WORD } from "./word";
+export const Other = () => (
+  <p>the other one</p>
+);
+export const Counter = ({ tone, busy }: { tone: "soft" | "loud"; busy?: boolean }) => {
+  const [n, set] = useState(0), [text, setText] = useState("");
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  return (
+    <section>
+      <button onClick={() => set(n + 1)}>add</button>
+      <input value={text} onChange={(e) => setText(e.target.value)} />
+      <output>{[WORD, tone, n, text, busy ? "busy" : "idle", dark ? "dark" : "light", useContext(Theme)].join(" ")}</output>
+    </section>
+  );
+};
+`,
+  "src/word.ts": 'export const WORD = "one";\n',
   "prompt.md": "\n",
   "src/Broken.tsx": 'export const Broken = () => { throw new Error("no such luck"); };\n',
 };
@@ -69,6 +88,10 @@ describe.skipIf(!findCode() || !existsSync(VSIX))("in VS Code", { timeout: 60_00
     await code.replace('red: "red"', '"red"', "lime");
     const got = await code.hover("const Box", "Box", (h) => has(h, "#0f0"));
     expect(has(got, "#f00")).toBe(false);
+    // Undone, it is the file's again.
+    await code.key("z", process.platform === "darwin" ? 4 : 2);
+    await code.hover("const Box", "Box", (h) => has(h, "#f00"));
+    await code.replace('red: "red"', '"red"', "lime");
   });
   test("an unsaved edit of another file", async () => {
     await code.open("src/Page.tsx");
@@ -107,6 +130,70 @@ describe.skipIf(!findCode() || !existsSync(VSIX))("in VS Code", { timeout: 60_00
     put(".schaukasten/fixtures/src/Themed.tsx", 'export const Themed = () => <div style={{ width: 120, height: 60, background: "lime" }} />;\n');
     await code.sleep(1000);
     await hover("#0f0");
+  });
+  describe("the panel", () => {
+    const says = async (text: string) => {
+      let last = "";
+      await code.until("it", 15_000, async () => (last = await code.inside("page", () => document.body.innerText.replace(/\s+/g, " "))).includes(text)).catch(async () => { if (process.env.SCHAUKASTEN_SHOT) await code.screenshot(process.env.SCHAUKASTEN_SHOT); throw new Error(`the panel does not say "${text}" but "${last}"`); });
+    };
+    const set = (selector: string, value: string | boolean) => code.inside("controls", (s, v) => {
+      const e = document.querySelector(s) as HTMLInputElement;
+      if (typeof v === "boolean") e.checked = v; else e.value = v;
+      e.dispatchEvent(new Event("change"));
+    }, selector, value);
+    test("is live: a click, typing", async () => {
+      await code.open("src/Counter.tsx", 7);
+      await code.command("Schaukasten: Open Preview to the Side");
+      await says("one soft 0 idle");
+      await says("one loud 0 idle light");
+      await code.click("button");
+      await says("one loud 1 idle");
+      await code.click("input");
+      await code.type("hello");
+      await says("one loud 1 hello idle");
+    });
+    test("reaches nothing but the project", async () => {
+      expect(await code.inside("page", () => Promise.all(["https://example.com/", "http://127.0.0.1:9/", "/src/word.ts"].map((u) => fetch(u).then((r) => r.status, (e) => String(e)))))).toEqual(["TypeError: Failed to fetch", "TypeError: Failed to fetch", 200]);
+      expect(await code.inside("page", () => new Promise((done) => { document.addEventListener("securitypolicyviolation", (e) => done(e.blockedURI)); fetch("http://127.0.0.1:9/").catch(() => {}); }))).toBe("http://127.0.0.1:9/");
+    });
+    test("variants, light and dark", async () => {
+      await set("[data-prop=tone]", "0");
+      await code.until("one variant", 5000, () => code.inside("page", () => document.querySelectorAll("output").length === 1));
+      await says("one loud 0");
+      await set("[data-prop=busy]", true);
+      await says("busy");
+      await set("#theme", "dark");
+      await says("busy dark");
+      expect(await code.inside("page", () => [document.documentElement.className, getComputedStyle(document.body).backgroundColor])).toEqual(["dark", "rgb(24, 24, 27)"]);
+      await set("#theme", "light");
+      await says("busy light");
+    });
+    test("follows the cursor and what is typed", async () => {
+      await code.open("src/Counter.tsx", 5);
+      await says("the other one");
+      await code.replace("the other one", "other", "very");
+      await says("the very one");
+      await code.replace("the very one", "very", "x}");
+      expect(await code.until("the reason", 10_000, () => code.inside("controls", () => { const p = document.querySelector<HTMLElement>("#why")!; return !p.hidden && p.innerText; }))).toMatch(/^\S[^\n]+ \(src\/Counter.tsx:5:\d+\)\s*$/);
+      await says("the very one");
+      await code.key("z", process.platform === "darwin" ? 4 : 2);
+      await code.until("no message", 10_000, () => code.inside("controls", () => document.querySelector<HTMLElement>("#why")!.hidden));
+      await code.open("src/Counter.tsx", 7);
+      await says("one loud 0 busy light");
+    });
+    test("one that fails says why and offers the setup", async () => {
+      await code.open("src/Broken.tsx");
+      const why = await code.until("the reason", 10_000, () => code.inside("controls", () => { const p = document.querySelector<HTMLElement>("#why")!; return !p.hidden && p.innerText; }));
+      expect(why).toBe("no such luck Copy a setup prompt for your coding agent");
+      await code.open("src/Counter.tsx", 7);
+      await says("one loud 0 busy light");
+    });
+    test("another file changes, then the setup", async () => {
+      put("src/word.ts", 'export const WORD = "two";\n');
+      await says("two loud 0 busy light red");
+      put(".schaukasten/wrapper.tsx", 'import { Theme } from "../src/theme";\nexport default ({ children, theme }) => <Theme value={"wrapped " + theme}>{children}</Theme>;\n');
+      await says("two loud 0 busy light wrapped light");
+    });
   });
   test("the setup prompt, with a command that works", async () => {
     await code.command("Schaukasten: Copy Setup Prompt");

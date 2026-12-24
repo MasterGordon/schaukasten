@@ -40,6 +40,12 @@
   "contributes": {
     "commands": [
       {
+        "command": "schaukasten.open",
+        "title": "Open Preview to the Side",
+        "category": "Schaukasten",
+        "icon": "$(open-preview)"
+      },
+      {
         "command": "schaukasten.prompt",
         "title": "Copy Setup Prompt",
         "category": "Schaukasten"
@@ -55,6 +61,20 @@
         "category": "Schaukasten"
       }
     ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "schaukasten.open",
+          "when": "resourceLangId =~ /^(type|java)scriptreact$/",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configurationDefaults": {
+      "workbench.editor.autoLockGroups": {
+        "mainThreadWebview-schaukasten": true
+      }
+    },
     "configuration": {
       "title": "Schaukasten",
       "properties": {

@@ -109,3 +109,20 @@ export const find = (file: string, text: string, line: number, column: number): 
     }
   }
 };
+
+/** What the position names, else the component it is in: the last one declared before it, or the file's first. */
+export const near = (file: string, text: string, line: number, column: number): Found | undefined => {
+  if (!/\.[jt]sx$/.test(file)) return;
+  const named = find(file, text, line, column);
+  if (named) return named;
+  let first: string | undefined, last: string | undefined;
+  const exported = exportsOf(text);
+  for (const [i, l] of text.split("\n").entries()) {
+    const name = exported.get(/^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:const|let|var|function|class)\s+([A-Z][\w$]*)/.exec(l)?.[1] ?? "");
+    if (!name) continue;
+    first ??= name;
+    if (i <= line) last = name;
+  }
+  const name = last ?? first ?? [...exported.values()][0];
+  return name ? { file, name } : undefined;
+};
