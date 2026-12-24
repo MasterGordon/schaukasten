@@ -10,8 +10,14 @@ let Wrap = Fragment, root, failure, player;
 class Boundary extends Component {
   state = {};
   static getDerivedStateFromError(error) { return { error }; }
+  // React 18 has no onCaughtError: told here, for every version.
+  componentDidCatch(error, info) { failed(error, info); }
   render() { return this.state.error ? null : this.props.children; }
 }
+
+const told = (e) => String(e?.message ?? e);
+const names = (stack) => [...(stack ?? "").matchAll(/^\s+at ([\w$.]+)/gm)].map((m) => m[1]).filter((n) => /^[A-Z]/.test(n) && !/^(Boundary|Suspense)$/.test(n)).slice(0, 4);
+const failed = (e, info) => { failure ??= { message: told(e), within: names(info?.componentStack) }; };
 
 const title = (name) => name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
 const HOUR = 3600e3;
@@ -115,8 +121,6 @@ const readable = () => {
 const settle = () => { for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) try { a.finish(); } catch {} };
 const frame = () => new Promise((done) => requestAnimationFrame(() => done()));
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-const told = (e) => String(e?.message ?? e);
-const names = (stack) => [...(stack ?? "").matchAll(/^\s+at ([\w$.]+)/gm)].map((m) => m[1]).filter((n) => /^[A-Z]/.test(n) && !/^(Boundary|Suspense)$/.test(n)).slice(0, 4);
 
 window.__hide = () => { clearInterval(player); root?.unmount(); root = undefined; };
 window.__show = async (ask) => {
@@ -128,7 +132,6 @@ window.__show = async (ask) => {
   const Comp = M[ask.name], made = ask.usage ? undefined : F?.[ask.name];
   if (!made && (!Comp || !/^(function|object)$/.test(typeof Comp) || (typeof Comp === "object" && !Comp.$$typeof))) return { status: "skip" };
   if (Comp?.$$typeof === Symbol.for("react.context") && !made) return { status: "skip" };
-  const failed = (e, info) => { failure ??= { message: told(e), within: names(info?.componentStack) }; };
   stage.style.width = "";
   root = createRoot(stage, { onUncaughtError: failed, onCaughtError: failed, onRecoverableError() {} });
   try { flushSync(() => root.render(h(Boundary, null, h(Wrap, null, h(Suspense, { fallback: h("i", { "data-waiting": "" }) }, made ? h(made) : elements(Comp, ask)))))); } catch (e) { failed(e); }

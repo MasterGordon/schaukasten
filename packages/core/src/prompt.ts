@@ -34,6 +34,7 @@ Rules:
 - Work from the most common cause to the rarest: one provider often fixes dozens of components. Write fixtures last,
   and only for components worth showing. It is fine to leave whole pages, routes and components that draw nothing by
   design; do not write a fixture that shows something other than the component just to make the count go up.
+- Pictures are taken once nothing moves, with fades and slides at their end: no need to turn animations off.
 - A component that renders is not yet right. Look at the contact sheets (.schaukasten/out/sheet-1.png, …) for missing styles,
   fonts, theme or text, and fix those too.
 - Stop when what is left is not worth its effort. Finish with a short summary: how many render, what you added, and

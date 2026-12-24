@@ -42,7 +42,9 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "react": "catalog:",
+    "react-18": "catalog:",
     "react-dom": "catalog:",
+    "react-dom-18": "catalog:",
     "tsdown": "catalog:",
     "vitest": "catalog:"
   }

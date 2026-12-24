@@ -17,12 +17,13 @@ export const Theme = createContext<{ color: string } | null>(null);
 export const Themed = (): ReactElement => <b style={{ color: useContext(Theme)!.color }}>themed</b>;`,
   "src/Nothing.tsx": "export const Nothing = (): null => null;",
 };
-const project = (more: Record<string, string> = {}) => {
+const project = (more: Record<string, string> = {}, react = "react") => {
   const dir = mkdtempSync(join(tmpdir(), "schaukasten-test-"));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   for (const [f, text] of Object.entries({ ...FILES, ...more })) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); }
   mkdirSync(join(dir, "node_modules/@types"), { recursive: true });
-  for (const name of ["react", "react-dom", "@types/react"]) symlinkSync(dirname(require.resolve(name + "/package.json")), join(dir, "node_modules", name));
+  for (const [name, from] of [["react", react], ["react-dom", react.replace("react", "react-dom")], ["@types/react", "@types/react"]] as const)
+    symlinkSync(dirname(require.resolve(from + "/package.json")), join(dir, "node_modules", name));
   return dir;
 };
 const statuses = async (dir: string) => {
@@ -35,7 +36,13 @@ test.skipIf(!findChrome())("what renders, what fails and why; then with a wrappe
   expect(bare.of).toEqual({ Button: "ok", Themed: "error", Nothing: "empty" });
   expect(bare.text).toContain("Cannot read properties of null (reading 'color')");
   const wrapped = await statuses(project({
-    ".schaukasten/wrapper.tsx": 'import { Theme } from "../src/Themed";\nexport default ({ children }) => <Theme value={{ color: "red" }}>{children}</Theme>;',
+    ".schaukasten/wrapper.tsx": 'import { Theme } from "../src/Themed";\nexport default ({ children }) => <Theme.Provider value={{ color: "red" }}>{children}</Theme.Provider>;',
   }));
   expect(wrapped.of).toEqual({ Button: "ok", Themed: "ok", Nothing: "empty" });
+});
+
+test.skipIf(!findChrome())("React 18: a component that throws is an error, not an empty one", { timeout: 60_000 }, async () => {
+  const { of, text } = await statuses(project({}, "react-18"));
+  expect(of).toEqual({ Button: "ok", Themed: "error", Nothing: "empty" });
+  expect(text).toContain("Cannot read properties of null (reading 'color')");
 });
