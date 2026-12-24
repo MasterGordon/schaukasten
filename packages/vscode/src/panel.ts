@@ -56,7 +56,7 @@ const change = () => { editor.setState(state); wide = 0; fit(); show(); };
 const load = () => { loaded = false; sent = undefined; frame.hidden = false; frame.src = got.address; };
 const controls = (of) => {
   const picked = state.picked[key()] ?? {};
-  $("controls").replaceChildren(...of.map(({ name, type, choices, is }) => {
+  $("controls").replaceChildren(...of.map(({ name, type, choices, min, max, is }) => {
     const label = document.createElement("label"), input = document.createElement(choices ? "select" : "input");
     const pick = (value) => { const next = { ...state.picked[key()] }; if (value === undefined) delete next[name]; else next[name] = value; state.picked[key()] = next; change(); };
     if (choices) {
@@ -67,6 +67,8 @@ const controls = (of) => {
       // Empty, it is what it was without: shown in gray.
       input.type = type === "number" ? "number" : "text";
       input.step = "any";
+      input.min = min ?? "";
+      input.max = max ?? "";
       input.placeholder = is;
       input.value = picked[name] ?? "";
       let soon;
@@ -97,7 +99,7 @@ addEventListener("message", ({ source, data }) => {
     frame.style.opacity = "";
     if (data.wide > wide && !state.width) { wide = data.wide; fit(); }
     // Not drawn again while one is written in, for a time that went on say.
-    const now = key() + JSON.stringify(data.controls?.map((c) => [c.name, c.type, c.choices]));
+    const now = key() + JSON.stringify(data.controls?.map((c) => [c.name, c.type, c.choices, c.min, c.max]));
     if (data.controls && now !== drawn) { drawn = now; controls(data.controls); }
     return why({ ok: undefined, error: data.message, broke: data.message, unloaded: data.message, empty: "It renders nothing that can be seen.", skip: "This is not a component." }[data.status], data.status === "error");
   }

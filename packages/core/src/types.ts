@@ -1,21 +1,22 @@
 // What a component takes, read from the TypeScript 7 (native) checker: a small recipe for a value of each prop.
 import { readFileSync } from "node:fs";
+import { docOf, examplesOf, type Doc } from "./doc.ts";
 import type * as Sync from "typescript/sync";
 
 export type Recipe =
   | { k: "lit"; v: unknown }
-  | { k: "str"; name: string }
-  | { k: "num"; name: string }
+  | { k: "str"; name: string; note?: string }
+  | { k: "num"; name: string; note?: string; min?: number; max?: number }
   | { k: "bool" }
   | { k: "fn" }
   | { k: "node" }
   | { k: "date" }
-  | { k: "obj"; props: Record<string, Recipe> }
-  | { k: "arr"; of?: Recipe }
+  | { k: "obj"; props: Record<string, Recipe>; note?: string }
+  | { k: "arr"; of?: Recipe; note?: string }
   | { k: "one"; of: unknown[] }
   | { k: "none" };
 
-export type Prop = { name: string; optional: boolean; recipe: Recipe; choices?: (string | number)[]; type: string };
+export type Prop = { name: string; optional: boolean; recipe: Recipe; choices?: (string | number)[]; type: string; min?: number; max?: number };
 export type Change = { changed?: string[]; created?: string[]; deleted?: string[]; unsaved: Record<string, string> };
 export type Component = { name: string; props: Prop[]; children: boolean };
 
@@ -92,39 +93,50 @@ export class Types {
       if (/^(className|style|ref|key|as|asChild)$/.test(property.name)) continue;
       const optional = !!(property.flags & SymbolFlags.Optional);
       const of = checker.getNonNullableType(checker.getTypeOfSymbol(property));
-      const choices = this.choices(of);
-      out.push({ name: property.name, optional, type: checker.typeToString(of), ...(choices && { choices }), recipe: optional ? { k: "none" } : this.recipe(checker, property.name, of, 0) });
+      const choices = this.choices(of), doc = this.doc(checker, property);
+      out.push({ name: property.name, optional, type: checker.typeToString(of), min: doc.min, max: doc.max, ...(choices && { choices }), recipe: optional ? { k: "none" } : this.recipe(checker, property.name, of, 0, doc) });
     }
     return { name, props: out, children };
+  }
+  private doc(checker: any, property: any): Doc {
+    try {
+      const said = property.getDocumentationComment(checker), text = (of: any): string => typeof of === "string" ? of : (of ?? []).map((p: any) => p.text ?? p).join("");
+      return docOf(text(said), property.getJsDocTags(checker).map((t: any) => ({ name: t.name, text: text(t.text) })));
+    } catch { return {}; }
   }
   private choices(type: any) {
     if (!(type.flags & TypeFlags.Union)) return;
     const types = type.getTypes();
     if (types.every((t: any) => t.flags & (TypeFlags.StringLiteral | TypeFlags.NumberLiteral))) return types.map((t: any) => t.value);
   }
-  private recipe(checker: any, name: string, type: any, depth: number): Recipe {
+  private recipe(checker: any, name: string, type: any, depth: number, doc: Doc = {}): Recipe {
+    const { note, min, max } = doc;
     if (this.left-- <= 0) return { k: "none" };
     const text: string = checker.typeToString(type);
     if (/^(React\.)?(ReactNode|ReactElement|JSX\.Element)/.test(text)) return { k: "node" };
     if (text === "Date") return { k: "date" };
     const f = type.flags;
     if (f & (TypeFlags.StringLiteral | TypeFlags.NumberLiteral)) return { k: "lit", v: type.value };
-    if (f & TypeFlags.String) return { k: "str", name };
-    if (f & TypeFlags.Number) return { k: "num", name };
+    const given = (as: Parameters<typeof examplesOf>[1]): Recipe | undefined => { const of = examplesOf(doc, as); return of && { k: "one", of }; };
+    if (f & TypeFlags.String) return given("string") ?? { k: "str", name, note };
+    if (f & TypeFlags.Number) return given("number") ?? { k: "num", name, note, min, max };
     if (text === "boolean" || f & TypeFlags.BooleanLiteral) return { k: "bool" };
     if (f & TypeFlags.Union) {
       const literals = this.choices(type);
       if (literals) return { k: "one", of: literals };
       const first = type.getTypes().find((t: any) => !(t.flags & (TypeFlags.Undefined | TypeFlags.Null)));
-      return first ? this.recipe(checker, name, first, depth) : { k: "none" };
+      return first ? this.recipe(checker, name, first, depth, doc) : { k: "none" };
     }
     if (type.getCallSignatures?.().length) return { k: "fn" };
     if (checker.isArrayLikeType(type)) {
+      const whole = given("array");
+      if (whole) return whole;
       const of = type.getNumberIndexType();
-      return !of || depth > 4 || this.around.includes(checker.typeToString(of)) ? { k: "arr" } : { k: "arr", of: this.recipe(checker, name, of, depth + 1) };
+      return !of || depth > 4 || this.around.includes(checker.typeToString(of)) ? { k: "arr" } : { k: "arr", note, of: this.recipe(checker, name, of, depth + 1, { ...doc, note: undefined }) };
     }
     if (f & (TypeFlags.Object | TypeFlags.Intersection)) {
-      const props: Record<string, Recipe> = {};
+      const whole = given("object"), props: Record<string, Recipe> = {};
+      if (whole) return whole;
       if (depth > 4) return { k: "obj", props };
       this.around.push(text);
       const all = type.getProperties(), optional = (p: any) => !!(p.flags & SymbolFlags.Optional);
@@ -133,10 +145,10 @@ export class Types {
         // What may be missing is there too, as far as it is the project's own, says nothing went wrong and leaves enough for the rest.
         if (optional(property) && (depth > 2 || this.left < 150 || /error|fail|invalid|deleted|expired|disabled/i.test(property.name)
           || String(property.declarations?.[0]?.path ?? "").includes("node_modules") || this.around.includes(checker.typeToString(of)))) continue;
-        props[property.name] = this.recipe(checker, property.name, of, depth + 1);
+        props[property.name] = this.recipe(checker, property.name, of, depth + 1, this.doc(checker, property));
       }
       this.around.pop();
-      return { k: "obj", props };
+      return { k: "obj", props, note };
     }
     return { k: "none" };
   }

@@ -17,6 +17,13 @@ test("the model is asked for texts and amounts, not for what code looks up", () 
   }));
   expect(asked?.type).toBe("{ article: { title: string; likes: number; tags: string[] } }");
   expect(asked?.schema).toMatchObject({ required: ["article"], properties: { article: { required: ["title", "likes", "tags"], properties: { tags: { minItems: 3, maxItems: 3 } } } } });
+  // The comment above a prop is for the model to read, and its range holds.
+  const noted = askedFor(component({ rating: { k: "num", name: "rating", note: "From 1-3", min: 1, max: 3 }, state: str("state"), country: str("country") }));
+  expect(noted?.type).toBe("{ rating: number /* From 1-3 */; state: string; country: string }");
+  expect(noted?.schema).toMatchObject({ properties: { rating: { type: "integer", minimum: 1, maximum: 3 } } });
+  const given = askedFor(component({ state: { k: "one", of: ["Tyrol"] }, country: str("country") }));
+  expect([given?.type, given?.schema]).toEqual(['{ state: "Tyrol"; country: string }', expect.objectContaining({ properties: expect.objectContaining({ state: { const: "Tyrol" } }) })]);
+  expect(askedFor(component({ state: { k: "one", of: ["Tyrol"] } }))).toBeUndefined();
   expect(askedFor(component({ variant: str("variant"), id: str("id"), open: { k: "bool" } }))).toBeUndefined();
 });
 test("a download that is not what was expected is not kept, and the previews go on without it", async () => {

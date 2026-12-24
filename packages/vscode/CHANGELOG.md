@@ -6,4 +6,5 @@ First release: previews on hover, a live preview to the side, and a setup prompt
 
 - Sample props with lists whose items differ and with an object's optional fields; a usage's own variables where the file says what they are.
 - Optional: sample texts and amounts written by a small language model on your machine (`schaukasten.sampleDataModel`).
+- A comment above a prop counts: ranges ("From 1-3", `@minimum`, `@maximum`), `@example`, and words as a hint for the model.
 - In the side panel: text and number props, the width of a phone, tablet or desktop, and state that survives an edit.

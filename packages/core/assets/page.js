@@ -41,6 +41,10 @@ const sample = (recipe, i = 0) => {
       if (/id$/i.test(recipe.name)) return "a1b2c" + (3 + (i && i - 1));
       return numbered(recipe.name, i);
     case "num":
+      if (recipe.min !== undefined || recipe.max !== undefined) {
+        const { min = Math.min(0, recipe.max), max = min + 100 } = recipe, step = Number.isInteger(min) && Number.isInteger(max) ? 1 : (max - min) / 10;
+        return Math.max(min, Number((max - step * (i || 1)).toFixed(3)));
+      }
       if (i && /(^i|I)d$|^key$/.test(recipe.name)) return i;
       if (/started|created|start/i.test(recipe.name)) return Date.now() - (1 + (i || 1)) * HOUR;
       if (/finished|updated|ended|time|date|At$/.test(recipe.name)) return Date.now() - (i || 1) * HOUR;
@@ -171,9 +175,9 @@ window.__hide = () => { clearInterval(player); root?.unmount(); root = undefined
 // The panel's controls: for what is picked from a few, switched, or written.
 const controls = ({ component, mock, usage }, real) => {
   const now = { ...sampled(component, mock), ...real, ...usage?.props };
-  return (component?.props ?? []).filter((p) => /^(boolean|string|number)$/.test(p.type) || (p.choices?.length > 1 && p.choices.length <= 20)).slice(0, 12).map(({ name, type, choices }) => {
+  return (component?.props ?? []).filter((p) => /^(boolean|string|number)$/.test(p.type) || (p.choices?.length > 1 && p.choices.length <= 20)).slice(0, 12).map(({ name, type, choices, min, max }) => {
     const is = now[name];
-    return { name, type, choices, is: /^(string|number)$/.test(typeof is) && !String(is).startsWith("data:") ? String(is) : "" };
+    return { name, type, choices, min, max, is: /^(string|number)$/.test(typeof is) && !String(is).startsWith("data:") ? String(is) : "" };
   });
 };
 let held; // what the panel shows, to keep its state when only the code changed

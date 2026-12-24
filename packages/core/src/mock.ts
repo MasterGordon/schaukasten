@@ -2,7 +2,7 @@
 // component's props. Everything else (ids, links, pictures, dates) stays what the page makes up.
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { downloaded } from "./fetch.ts";
 import { join } from "./path.ts";
@@ -17,40 +17,57 @@ const ARCHIVES: Record<string, [string, string]> = {
   "win32 arm64": ["win-cpu-arm64.zip", "d9d171ade449bacc47f9881b00c49335104a1d01e9b24e75d39bc89c0df19fe2"],
 };
 const MODEL = {
-  url: "https://huggingface.co/LiquidAI/LFM2.5-230M-GGUF/resolve/03502067c64ce32ac4fe87b0cec0310a1a13d3e9/LFM2.5-230M-Q4_0.gguf",
-  sha256: "430fbec5b1b355e9bb12cd0638c9f2a8f21fedd6eafb4103e42c7e88887daa73",
+  // The 230M one copies a comment instead of doing what it says; this one is as fast here.
+  url: "https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF/resolve/657e078c94084481950a2d555a941481f715536b/LFM2.5-350M-Q4_0.gguf",
+  sha256: "85e32858daafad55b7bcd6b97a1343ee0661188e8036f9862d14d6b563142f50",
 };
 /** What was made up for one component, one file each in the folder for tools. */
 export const MOCKS = "mock-";
 
-type Schema = { type: string; [more: string]: unknown };
-type Asked = { schema: Schema; /** The same as a TypeScript type, for the model to read. */ type: string };
-// What code compares or looks up: a made-up text would only break it.
-const CODE = /(^|[a-z])(class|className|variant|icon|type|kind|status|state|mode|lang|language|locale|keys?|ids?|slug|format|theme|align|currency|unit|html|svg|query|selector|version|token|hash|value|testId|group|extension|space|depth)$/i;
+type Schema = { type?: string; [more: string]: unknown };
+type Asked = { schema: Schema; /** The same as a TypeScript type, for the model to read. */ type: string; /** Given already, by an example say: there so that the rest fits. */ given?: true };
+// What code looks up and no one reads. A "state" or a "type" is asked for: what it means, the other props tell the model.
+const CODE = /(^|[a-z])(class|className|variant|icon|mode|locale|keys?|ids?|slug|format|theme|align|html|svg|query|selector|version|token|hash|testId)$/i;
 const MADE = /^(src|image|img|avatar|picture|logo|photo)|(Src|Image|Img|Avatar|Url)$|href|link|url|path|[cC]olor|(At|Date|date|time)$|email|(^i|I)d$/;
+// Letters, digits and what a sentence needs: left free, a small model wanders off into code.
+const TEXT = (most: number) => "^[A-Za-z0-9À-ÖØ-öø-ÿ][A-Za-z0-9À-ÖØ-öø-ÿ '&.,!?:%()+-]{1," + (most - 1) + "}$";
 const LONG = /description|excerpt|summary|body|text|content|message|comment|bio|note/i;
 const AMOUNT = /price|total|amount|cost|likes|views|count|quantity|stock|followers|replies|comments|age$/i;
 
 /** What to ask the model for; nothing when there is nothing to write. */
 export const askedFor = (component: Component): Asked | undefined => {
   let left = 24;
-  const of = (name: string, recipe: Recipe, times: number, depth = 0): Asked | undefined => {
+  const of = (name: string, recipe: Recipe, times: number, depth = 0, note = "note" in recipe ? recipe.note : undefined): Asked | undefined => {
+    const noted = (type: string) => (note ? type + " /* " + note + " */" : type);
     if (recipe.k === "obj") {
       // Deeper is an app's machinery, not what it shows.
       const parts = depth > 1 ? [] : Object.entries(recipe.props).flatMap(([n, r]) => { const got = of(n, r, times, depth + 1); return got ? [[n, got] as const] : []; });
-      return parts.length ? record(parts) : undefined;
+      if (parts.every(([, a]) => a.given)) return;
+      const all = record(parts);
+      return { schema: all.schema, type: noted(all.type) };
     }
     if (recipe.k === "arr") {
-      const item = recipe.of && of(name, recipe.of, times * 3, depth);
-      return item && { schema: { type: "array", items: item.schema, minItems: 3, maxItems: 3 }, type: item.type + "[]" };
+      const item = recipe.of && of(name, recipe.of, times * 3, depth, undefined);
+      return item && { schema: { type: "array", items: item.schema, minItems: 3, maxItems: 3 }, type: noted(item.type + "[]") };
     }
-    const text = recipe.k === "str" && !CODE.test(name) && !MADE.test(name), rating = recipe.k === "num" && /rating|score|stars$/i.test(name), amount = rating || (recipe.k === "num" && AMOUNT.test(name));
-    if ((!text && !amount) || left < times) return;
+    if (recipe.k === "one" && times === 1 && /^(string|number)$/.test(typeof recipe.of[0]) && !CODE.test(name)) return { schema: { const: recipe.of[0] }, type: noted(JSON.stringify(recipe.of[0])), given: true };
+    if (recipe.k !== "str" && recipe.k !== "num") return;
+    if (recipe.k === "str" ? CODE.test(name) || MADE.test(name) : false) return;
+    if (left < times) return;
+    if (recipe.k === "str") {
+      left -= times;
+      return { schema: { type: "string", pattern: TEXT(LONG.test(name) ? 120 : 40) }, type: noted("string") };
+    }
+    const rating = /rating|score|stars$/i.test(name), { min, max } = recipe, ranged = min !== undefined || max !== undefined;
+    if (!rating && !ranged && !note && !AMOUNT.test(name)) return;
+    const minimum = min ?? Math.min(1, max ?? 1), maximum = max ?? Math.max(rating ? 5 : 999, minimum);
+    // A grammar can hold whole numbers to a range, not fractions: those stay samples.
+    if (!Number.isInteger(minimum) || !Number.isInteger(maximum) || (min === 0 && max === 1)) return;
     left -= times;
-    return amount ? { schema: { type: "integer", minimum: 1, maximum: rating ? 5 : 999 }, type: "number" } : { schema: { type: "string", minLength: 2, maxLength: LONG.test(name) ? 120 : 40 }, type: "string" };
+    return { schema: { type: "integer", minimum, maximum }, type: noted("number") };
   };
   const parts = component.props.flatMap((p) => { const got = p.optional || p.choices ? undefined : of(p.name, p.recipe, 1); return got ? [[p.name, got] as const] : []; });
-  return parts.length ? record(parts) : undefined;
+  return parts.every(([, a]) => a.given) ? undefined : record(parts);
 };
 const record = (parts: (readonly [string, Asked])[]): Asked => ({
   schema: { type: "object", properties: Object.fromEntries(parts.map(([n, a]) => [n, a.schema])), required: parts.map(([n]) => n), additionalProperties: false },
@@ -59,11 +76,11 @@ const record = (parts: (readonly [string, Asked])[]): Asked => ({
 
 const EXAMPLES: [string, string, unknown][] = [
   ["Avatar", "{ name: string }", { name: "Nadia Petrov" }],
-  ["EventTeaser", "{ eventName: string; venue: string; city: string; rating: number }", { eventName: "Autumn Jazz Night", venue: "Riverside Hall", city: "Portland", rating: 4 }],
+  ["EventTeaser", "{ eventName: string /* a concert */; venue: string; city: string; state: string; rating: number /* From 1 to 10 */ }", { eventName: "Autumn Jazz Night", venue: "Riverside Hall", city: "Portland", state: "Oregon", rating: 8 }],
   ["SectionHeader", "{ title: string; subtitle: string }", { title: "Plan your week", subtitle: "Three small steps, every Monday morning" }],
-  ["CompanyRow", "{ companyName: string; country: string; employees: number }", { companyName: "Harbor & Pine", country: "Norway", employees: 240 }],
+  ["RestaurantRow", "{ restaurantName: string /* Name of a cozy Italian place */; dishes: string[] /* Names of pasta dishes */; country: string }", { restaurantName: "Trattoria da Lucia", dishes: ["Cacio e pepe", "Tagliatelle al ragù", "Pumpkin ravioli"], country: "Italy" }],
   ["TeamList", "{ heading: string; members: { name: string; role: string }[] }", { heading: "Who you will work with", members: [{ name: "Priya Raman", role: "Product designer" }, { name: "Tomás Ortega", role: "Backend engineer" }, { name: "Hannah Weiss", role: "Support lead" }] }],
-  ["ProductCard", "{ product: { title: string; description: string; tags: string[]; price: number } }", { product: { title: "Walnut desk lamp", description: "Warm light for late evenings, with a dimmer in the foot.", tags: ["Lighting", "Handmade", "New"], price: 84 } }],
+  ["ProductCard", "{ product: { title: string; description: string /* What makes it special */; tags: string[]; price: number }; reviewers: string[] /* First names */ }", { product: { title: "Walnut desk lamp", description: "Warm light for late evenings, with a dimmer in the foot.", tags: ["Lighting", "Handmade", "New"], price: 84 }, reviewers: ["Mei", "Jonas", "Aisha"] }],
   ["Dropdown", "{ label: string; options: { label: string }[] }", { label: "Sort by", options: [{ label: "Distance" }, { label: "Price" }, { label: "Opening hours" }] }],
 ];
 const question = (name: string, type: string) => "Component: " + name + "\ntype Props = " + type;
@@ -106,7 +123,7 @@ export class Mock {
     if (!this.broken) this.say("sample data from the model: " + ((e.cause as Error)?.message ?? e.message));
     this.broken = true;
   }
-  /** It takes a third of a gigabyte: gone after a minute without a question. */
+  /** It takes half a gigabyte: gone after a minute without a question. */
   private rest() {
     clearTimeout(this.idle);
     this.idle = setTimeout(() => { this.up = undefined; this.child?.stdin!.end(); }, 60_000).unref();
@@ -141,7 +158,7 @@ export class Mock {
     await post("/slots/0?action=restore", { filename: PROMPT });
     const { content } = await post("/completion", {
       prompt: before + question(name, type) + after, id_slot: 0, cache_prompt: true, json_schema: schema,
-      temperature: 0.7, top_k: 40, min_p: 0.1, repeat_penalty: 1.05, n_predict: 900,
+      temperature: 0.6, top_k: 40, min_p: 0.1, repeat_penalty: 1.05, n_predict: 900,
     });
     this.rest();
     this.say("sample data for", name, (performance.now() - began).toFixed(0) + " ms");
@@ -153,6 +170,8 @@ export class Mock {
     const say = (text: string) => this.say(text);
     const runtime = await downloaded("llama-" + RUNTIME, [{ url: `https://github.com/ggml-org/llama.cpp/releases/download/${RUNTIME}/llama-${RUNTIME}-bin-${archive}`, sha256: sha256! }], this.tools, say);
     const model = await downloaded("model-" + MODEL.sha256.slice(0, 12), [MODEL], this.tools, say);
+    // An earlier version's.
+    for (const old of globSync("{model,llama}-*", { cwd: this.tools })) if (![runtime, model].includes(join(this.tools, old))) rmSync(join(this.tools, old), { recursive: true, force: true });
     const [program] = globSync("**/llama-server{,.exe}", { cwd: runtime });
     if (!program) throw new Error("llama.cpp came without its server");
     const key = randomBytes(16).toString("hex");
@@ -175,7 +194,7 @@ export class Mock {
     };
     // Everything up to the question is the same each time: read once, then restored from a file, which takes 5 ms.
     const { prompt } = await post("/apply-template", { messages: [
-      { role: "system", content: "You write realistic sample data for a component's preview, as JSON. Invent varied, believable values, as they would show in a finished app. Never repeat the name of the component or of a field." },
+      { role: "system", content: "You write realistic sample data for a component's preview, as JSON. Invent varied, believable values, as they would show in a finished app. Never repeat the name of the component or of a field. A comment says what a value is: follow it, never copy it. Values fit together." },
       ...EXAMPLES.flatMap(([n, t, data]) => [{ role: "user", content: question(n, t) }, { role: "assistant", content: JSON.stringify(data) }]), { role: "user", content: "QUESTION" },
     ] });
     const [before, after] = prompt.split("QUESTION");

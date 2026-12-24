@@ -90,7 +90,7 @@
           "type": "boolean",
           "default": false,
           "scope": "machine-overridable",
-          "markdownDescription": "Let a small language model on this machine (LFM2.5-230M) write believable texts and amounts for sample props. Downloads about 175 MB once, from huggingface.co and github.com, and takes about 350 MB of memory while it writes. Its [license](https://huggingface.co/LiquidAI/LFM2.5-230M-GGUF/blob/main/LICENSE) does not cover commercial use by companies with 10 million US dollars or more in yearly revenue."
+          "markdownDescription": "Let a small language model on this machine (LFM2.5-350M) write believable texts and amounts for sample props. Downloads about 245 MB once, from huggingface.co and github.com, and takes about 500 MB of memory while it writes. Its [license](https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF/blob/main/LICENSE) does not cover commercial use by companies with 10 million US dollars or more in yearly revenue."
         }
       }
     }

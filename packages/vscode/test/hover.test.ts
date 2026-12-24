@@ -252,12 +252,12 @@ describe.skipIf(!findCode() || !existsSync(VSIX))("in VS Code", { timeout: 60_00
       await says("around inner 1");
     });
     test("a file that is new, and a prop that is not saved yet", async () => {
-      put("src/New.tsx", "type Props = { city: string };\nexport const New = ({ city }: Props) => <p>{[city].join(' ')}</p>;\n");
+      put("src/New.tsx", "type Props = { city: string;\n  /** From 1-3 */\n  rating: number;\n  /** @example Tyrol */\n  region: string };\nexport const New = ({ city, rating, region }: Props) => <p>{[city, rating, region].join(' ')}</p>;\n");
       await code.sleep(500);
       await code.open("src/New.tsx", 1);
-      await says("City");
-      await code.replace("type Props = { city: string }", "string", "string[]");
-      await says("City 1,City 2,City 3");
+      await says("City 2 Tyrol");
+      await code.replace("type Props = { city: string", "string", "string[]");
+      await says("City 1,City 2,City 3 2 Tyrol");
     });
     test("a usage has the real data, and samples for what only the app knows", async () => {
       await code.open("src/List.tsx", "4:30");
