@@ -5,7 +5,7 @@ import { tokens } from "./highlight.ts";
 import { find, near, propsOf, type Found } from "./read.ts";
 import { draw, ready, WRAPPER, type Ask, type Files } from "./run.ts";
 
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const calm = matchMedia("(prefers-reduced-motion: reduce)"), night = matchMedia("(prefers-color-scheme: dark)");
 const LINE = 21;
 
 const Picture = ({ files, ask, theme = "", failed }: { files: Files; ask: Ask; theme?: string; failed: (message?: string) => void }) => {
@@ -46,7 +46,10 @@ const Hover = ({ tip, files, open, keep, leave }: { tip: Tip; files: Files; open
 const Colored = ({ text, file }: { text: string; file: string }) => <>{tokens(text, file).map(([kind, part]) => (kind ? <span class={"t-" + kind}>{part}</span> : part))}</>;
 
 const Side = ({ files, of }: { files: Files; of?: { file: string; name: string } }) => {
-  const [why, failed] = useState<string>(), [theme, setTheme] = useState(""), [picked, pick] = useState<Record<string, unknown>>({});
+  const [why, failed] = useState<string>(), [chosen, setTheme] = useState<string>(), [dark, setDark] = useState(night.matches), [picked, pick] = useState<Record<string, unknown>>({});
+  // Like the system, until someone picks.
+  useEffect(() => { const change = () => setDark(night.matches); night.addEventListener("change", change); return () => night.removeEventListener("change", change); }, []);
+  const theme = chosen ?? (dark ? "dark" : "");
   if (!of) return <div class="side"><header>Move the cursor to a component</header></div>;
   const props = propsOf(files[of.file]!, of.name).filter((p) => p.kind === "choice" || p.kind === "boolean");
   const set = (name: string, value: unknown) => { const { [name]: _, ...rest } = picked; pick(value === undefined ? rest : { ...rest, [name]: value }); };
@@ -152,6 +155,13 @@ export const Mock = ({ files: first, open: opened, tries, side, auto, setup }: E
   return (
     <>
       <div class={"mock" + (side ? " with-side" : "")} ref={root} onPointerDown={() => { touched.current = true; setPointer(undefined); }} onKeyDown={(e) => e.key === "Escape" && setTip(undefined)}>
+        {!side && (
+          <div class="files" aria-hidden="true">
+            <b>shop</b>
+            {Object.keys(files).sort().map((f) => <button key={f} tabIndex={-1} data-open={f === open} class={f.endsWith(".css") ? "css" : "tsx"} onClick={() => go(f)}>{f}</button>)}
+          </div>
+        )}
+        <div class="main-part">
         <div class="tabs" role="tablist">
           {Object.keys(files).map((f) => (
             <button key={f} role="tab" aria-selected={f === open} class={f.endsWith(".css") ? "css" : "tsx"} onClick={() => go(f)}>{f}{files[f] !== (first[f] ?? setup?.[f]) && <i title="Not saved" />}</button>
@@ -177,10 +187,11 @@ export const Mock = ({ files: first, open: opened, tries, side, auto, setup }: E
           {tip && <Hover key={tip.found.from} tip={tip} files={files} open={open} keep={keep} leave={leave} />}
           {pointer && <svg class="pointer" style={{ transform: `translate(${pointer.x}px, ${pointer.y}px)` }} width="18" height="24" viewBox="0 0 18 24" aria-hidden="true"><path d="M1 1v18l5-4 3 7 3-1-3-7h7z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round" /></svg>}
         </div>
+        </div>
         {setup && <div class="agent" role="log">{said ? PROMPT.slice(0, said).map((l) => <div key={l}>{l}</div>) : <div class="idle">Your coding agent waits for a prompt.</div>}</div>}
         <div class="status"><span>Schaukasten</span>{!side && <span>{changed ? "Unsaved changes count, too" : "Hover a component's name"}</span>}{side && <span>The code and the preview are both live</span>}</div>
       </div>
-      <div class="tries">
+      <div class={"tries" + (side && !changed ? " none" : "")}>
         {setup && <button class="main" disabled={said > 0} onClick={answer}>Copy setup prompt and paste it</button>}
         {tries.length > 0 && <span>Show</span>}
         {tries.map((t) => <button key={t.label} onClick={() => attempt(t)}>{t.label}</button>)}

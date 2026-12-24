@@ -1,5 +1,5 @@
 import { render } from "preact";
-import "@fontsource/gidole/latin-400.css";
+import "@fontsource-variable/schibsted-grotesk/wght.css";
 import "./page.css";
 import { examples } from "./examples.ts";
 import { Mock } from "./mock.tsx";

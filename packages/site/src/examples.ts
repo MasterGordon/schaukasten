@@ -37,8 +37,8 @@ export const Checkout = () => (
   border-radius: 8px;
   font: 600 15px system-ui;
 }
-.primary { background: #1f6f54; color: white; }
-.quiet { background: #e4e9e7; color: #17382d; }
+.primary { background: #3f4bd1; color: white; }
+.quiet { background: #e6e8f0; color: #23273a; }
 .danger { background: #c8342b; color: white; }
 .button:disabled { opacity: 0.55; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -114,7 +114,7 @@ export const Price = ({ amount }: { amount: number }) => {
 type Settings = { currency: string };
 export const Shop = createContext<Settings | null>(null);
 `,
-    "price.css": `.price { font: 700 30px system-ui; color: #1f6f54; }
+    "price.css": `.price { font: 700 30px system-ui; color: #c2521c; }
 `,
   },
   setup: {

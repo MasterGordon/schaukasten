@@ -31,7 +31,7 @@ inChrome("an edit that is not saved is in the next hover, with the mouse", async
   const tab = (name: string) => run((name) => [...document.querySelectorAll<HTMLElement>("[data-example=hover] [role=tab]")].find((t) => t.textContent!.startsWith(name))!.click(), name);
   await tab("button.css");
   await until("the stylesheet", () => document.querySelector<HTMLTextAreaElement>("[data-example=hover] textarea")!.value.startsWith(".button"));
-  await run(() => { const t = document.querySelector<HTMLTextAreaElement>("[data-example=hover] textarea")!; t.value = t.value.replace("#1f6f54", "rebeccapurple"); t.dispatchEvent(new Event("input", { bubbles: true })); });
+  await run(() => { const t = document.querySelector<HTMLTextAreaElement>("[data-example=hover] textarea")!; t.value = t.value.replace("#3f4bd1", "rebeccapurple"); t.dispatchEvent(new Event("input", { bubbles: true })); });
   await tab("Checkout.tsx");
   await until("the usage", () => document.querySelector<HTMLTextAreaElement>("[data-example=hover] textarea")!.value.includes("<form"));
   const [x, y] = await run(() => {

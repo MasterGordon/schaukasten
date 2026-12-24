@@ -279,8 +279,8 @@ importers:
 
   packages/site:
     devDependencies:
-      '@fontsource/gidole':
-        specifier: ^5.3.1
+      '@fontsource-variable/schibsted-grotesk':
+        specifier: ^5.2.0
         version: 5.3.1
       '@types/node':
         specifier: 'catalog:'
@@ -387,8 +387,8 @@ packages:
     resolution: {integrity: sha512-DmgN4jTdXbxDY4z8L4rnwOPzEllidzKAH5ep5AlLPxejMPW1w42KxlGbyKpYdiDukopt0CKDnNKU9hPz47fd+g==}
     engines: {node: '>=20'}
 
-  '@fontsource/gidole@5.3.1':
-    resolution: {integrity: sha512-BDe5Aq3RIEEyB63C7Sbx9I8bqifn6ypRW2AQTR8dJRBpYqiwuZ7aWFIA9n31SpQePUuqJJSQFu//fCL718Ck5Q==}
+  '@fontsource-variable/schibsted-grotesk@5.3.1':
+    resolution: {integrity: sha512-DGwLap+tg8ssTRMU7ih/qbg9HKKWTe9AXGTbrJS9ikk/6YWUpSSiWPhTK0DpaQoTAuMlPoJEmn9RKP7fioBgSQ==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1731,7 +1731,7 @@ snapshots:
       '@azure/msal-common': 16.18.1
       jsonwebtoken: 9.0.3
 
-  '@fontsource/gidole@5.3.1': {}
+  '@fontsource-variable/schibsted-grotesk@5.3.1': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
