@@ -201,7 +201,8 @@ describe.skipIf(!findCode() || !existsSync(VSIX))("in VS Code", { timeout: 60_00
     await code.open("prompt.md");
     await code.paste();
     const prompt = readFileSync(join(dir, "prompt.md"), "utf8");
-    expect(prompt).toContain(dir);
+    // VS Code writes a Windows drive in lower case.
+    expect(prompt.toLowerCase()).toContain(dir.toLowerCase());
     expect(prompt).toMatch(/renders nothing that can be seen\n.*\n? +Never  src\/Late.tsx/);
     const command = /^ +(.*) check( |$)/m.exec(prompt)![1]!;
     expect(execSync(command + " check --only Box", { cwd: dir, encoding: "utf8" })).toMatch(/1 of 1/);

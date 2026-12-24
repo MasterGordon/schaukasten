@@ -117,7 +117,7 @@ export const launch = async (project: string, scratch: string, vsix: string, set
     return undefined;
   }, line, word));
   const shown = () => run(async () => {
-    const hover = [...document.querySelectorAll<HTMLElement>(".monaco-hover")].find((h) => h.getBoundingClientRect().width > 0);
+    const hover = [...document.querySelectorAll<HTMLElement>(".monaco-resizable-hover .monaco-hover")].find((h) => h.getBoundingClientRect().width > 0);
     if (!hover) return;
     const img = [...hover.querySelectorAll("img")].find((i) => i.src.startsWith("data:image/"));
     if (!img) return { text: hover.innerText.replaceAll(String.fromCharCode(160), " ") };
@@ -135,7 +135,7 @@ export const launch = async (project: string, scratch: string, vsix: string, set
   return {
     run, send, key, sleep, until,
     /** Pastes over the open file and saves it. */
-    inside,
+    inside, mouse,
     /** Clicks what a selector finds in the panel's page, with the mouse. */
     click: async (selector: string) => {
       const middle = (s: string) => { const q = document.querySelector(s)!.getBoundingClientRect(); return [q.x, q.y, q.width / 2, q.height / 2]; };

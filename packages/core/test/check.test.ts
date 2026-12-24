@@ -21,7 +21,8 @@ export const Themed = (): ReactElement => <b style={{ color: useContext(Theme)!.
 };
 const project = (more: Record<string, string> = {}, react = "react") => {
   const dir = mkdtempSync(join(tmpdir(), "schaukasten-test-"));
-  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  // Windows keeps a folder that a process is in: this one after a check, and its type checker until it ends.
+  onTestFinished(() => { process.chdir(tmpdir()); try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { if (process.platform !== "win32") throw e; } });
   for (const [f, text] of Object.entries({ ...FILES, ...more })) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); }
   mkdirSync(join(dir, "node_modules/@types"), { recursive: true });
   for (const [name, from] of [["react", react], ["react-dom", react.replace("react", "react-dom")], ["@types/react", "@types/react"]] as const)

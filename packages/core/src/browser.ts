@@ -12,7 +12,7 @@ export const findChrome = () =>
       ? ["Google Chrome", "Chromium", "Microsoft Edge", "Brave Browser"].map((n) => `/Applications/${n}.app/Contents/MacOS/${n}`)
       : process.platform === "win32"
         ? [env.PROGRAMFILES, env["PROGRAMFILES(X86)"], env.LOCALAPPDATA].filter((d) => d !== undefined)
-            .flatMap((d) => ["Google/Chrome", "Microsoft/Edge", "Chromium"].map((n) => join(d, n, "Application", n.endsWith("Edge") ? "msedge.exe" : "chrome.exe")))
+            .flatMap((d) => ["Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe", "Chromium/Application/chrome.exe", "BraveSoftware/Brave-Browser/Application/brave.exe"].map((f) => join(d, f)))
         : (env.PATH ?? "").split(":").flatMap((d) =>
             ["chrome-headless-shell", "google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "microsoft-edge", "brave"].map((n) => join(d, n)))),
   ].find((f) => f && existsSync(f));
