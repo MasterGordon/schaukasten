@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "../src/path.ts";
@@ -48,6 +49,25 @@ test.skipIf(!findChrome())("React 18: a component that throws is an error, not a
   const { of, text } = await statuses(project({}, "react-18"));
   expect(of).toEqual({ Button: "ok", Themed: "error", Nothing: "empty", Blank: "empty", Green: "ok" });
   expect(text).toContain("Cannot read properties of null (reading 'color')");
+});
+
+test.skipIf(!findChrome())("no server is reached, not even one on this machine", { timeout: 60_000 }, async () => {
+  let asked = 0;
+  const server = createServer((_, res) => { asked++; res.setHeader("access-control-allow-origin", "*"); res.end("here"); });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  onTestFinished(() => void server.close());
+  const { port } = server.address() as { port: number };
+  const { results } = await check({ dir: project({
+    "src/Asks.tsx": `import { useEffect, useState, type ReactElement } from "react";
+export const Asks = (): ReactElement => {
+  const [got, set] = useState("");
+  useEffect(() => { fetch("http://127.0.0.1:${port}/").then(() => set("reached"), () => set("refused")); }, []);
+  if (got) throw new Error(got);
+  return <p>asking</p>;
+};`,
+  }) });
+  expect(results.find((r) => r.label === "Asks")).toMatchObject({ status: "error", message: expect.stringContaining("refused") });
+  expect(asked).toBe(0);
 });
 
 test("a Chrome that does not run", { timeout: 30_000 }, async () => {

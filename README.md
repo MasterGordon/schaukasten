@@ -1,6 +1,17 @@
 # Schaukasten
 
-Hover a React component's name and see it, rendered by the project's own Vite.
+Hover a React component's name in VS Code and see it, rendered by the project's own Vite.
+
+![A button and its variants in the hover](docs/pictures/hover.png)
+
+"Schaukasten: Open Preview to the Side" shows the component at the cursor live, with its variants, light and dark.
+
+![The same button live in the side panel](docs/pictures/panel.png)
+
+Sample props come from the component's TypeScript types, so there are no stories to write.
+[The extension's README](packages/vscode/README.md) says what it needs, what runs and what is downloaded.
+
+## What is in here
 
 | Package | What it is |
 | --- | --- |
@@ -10,7 +21,7 @@ Hover a React component's name and see it, rendered by the project's own Vite.
 
 ## Work on it
 
-Node 24 or newer, and Chrome, Chromium or Edge (`SCHAUKASTEN_CHROME` names another).
+Node 24 or newer, and Chrome, Chromium, Edge or Brave (`SCHAUKASTEN_CHROME` names another).
 
     npx pnpm@12 install
     pnpm check       types and tests
@@ -25,3 +36,7 @@ Node 24 or newer, and Chrome, Chromium or Edge (`SCHAUKASTEN_CHROME` names anoth
 requests), `config.ts` (styles, files, Vite overrides), `fixtures/<path of a component's file>` (examples).
 
 A coding agent can write it: "Schaukasten: Copy Setup Prompt" in VS Code checks the project and copies what to paste.
+
+## License
+
+[MIT](LICENSE)

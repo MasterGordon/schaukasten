@@ -14,7 +14,7 @@ export const findChrome = () =>
         ? [env.PROGRAMFILES, env["PROGRAMFILES(X86)"], env.LOCALAPPDATA].filter((d) => d !== undefined)
             .flatMap((d) => ["Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe", "Chromium/Application/chrome.exe", "BraveSoftware/Brave-Browser/Application/brave.exe"].map((f) => join(d, f)))
         : (env.PATH ?? "").split(":").flatMap((d) =>
-            ["chrome-headless-shell", "google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "microsoft-edge", "brave"].map((n) => join(d, n)))),
+            ["chrome-headless-shell", "google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "microsoft-edge", "brave", "brave-browser"].map((n) => join(d, n)))),
   ].find((f) => f && existsSync(f));
 
 type Waiting = { resolve: (v: any) => void; reject: (e: Error) => void };
@@ -30,7 +30,7 @@ export class Browser {
 
   constructor(profile: string) {
     const binary = findChrome();
-    if (!binary) { this.gone = new Error("no Chrome, Chromium or Edge found: install one, or say where it is (schaukasten.chrome in the settings, SCHAUKASTEN_CHROME for the command)"); return; }
+    if (!binary) { this.gone = new Error("no Chrome, Chromium, Edge or Brave found: install one, or say where it is (schaukasten.chrome in the settings, SCHAUKASTEN_CHROME for the command)"); return; }
     const child = this.child = spawn(binary, [
       "--headless", "--remote-debugging-pipe", "--no-first-run", "--no-proxy-server", "--password-store=basic",
       "--use-mock-keychain", "--hide-scrollbars", "--mute-audio", "--disable-gpu-vsync", "--disable-frame-rate-limit",

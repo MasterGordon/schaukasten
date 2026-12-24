@@ -2,7 +2,9 @@
   "name": "schaukasten-vscode",
   "displayName": "Schaukasten",
   "description": "See a React component when you hover its name.",
-  "version": "0.0.1",
+  "version": "0.1.0",
+  "license": "MIT",
+  "icon": "icon.png",
   "publisher": "schaukasten",
   "private": true,
   "type": "module",
@@ -82,7 +84,7 @@
           "type": "string",
           "default": "",
           "scope": "machine-overridable",
-          "description": "The Chrome, Chromium or Edge that renders previews. Empty: the first one found."
+          "description": "The Chrome, Chromium, Edge or Brave that renders previews. Empty: the first one found."
         }
       }
     }
@@ -91,7 +93,7 @@
     "build": "tsdown",
     "typecheck": "tsc",
     "test": "tsdown && pnpm run package && vitest run",
-    "package": "vsce package --no-dependencies --out schaukasten.vsix"
+    "package": "vsce package --pre-release --no-dependencies --out schaukasten.vsix"
   },
   "devDependencies": {
     "@schaukasten/core": "workspace:*",

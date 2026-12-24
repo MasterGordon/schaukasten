@@ -32,16 +32,17 @@ Done when: BounceImg bounces on a click and a dialog can be opened and closed.
 ## 4. Ready for others
 
 - [x] Windows, with the real type checker: all tests on a Windows 11 PC with Edge and with Brave
-- [ ] macOS: needs a Mac, or the CI workflow on GitHub
+- [ ] macOS: a friend of Gordon's tests it later; not needed for the pre-release
 - [x] Remote: hover and panel over SSH in a container, as root too (WSL and Dev Containers work the same way, not tried)
 - [x] Clear messages for: no Chrome, dependencies not installed, no network for the first download
 - [x] Memory and idle use measured (about 940 MB for minesweeper, hardly any CPU); the process stops after 10 minutes without use
 
 ## 5. Publish
 
-- [ ] License, publisher name, icon, marketplace README with recordings, changelog
-- [ ] Say plainly what runs and what is downloaded: the project's code, TypeScript, Vite
-- [ ] Pre-release (0.1), then fix what comes back
+- [x] License (MIT), icon, marketplace README, changelog
+- [ ] Publisher name and repository address in `packages/vscode/package.json`; pictures in the README, which need that address
+- [x] Say plainly what runs and what is downloaded: the project's code, TypeScript, Vite
+- [ ] Pre-release (0.1), published by Gordon by hand, then fix what comes back
 - [ ] 1.0 on the Marketplace and Open VSX
 
 ## After 1.0

@@ -158,8 +158,8 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
         s.middlewares.use((req: any, res: any, next: any) => {
           if (req.url !== PRE && req.url !== PRE + "live") return next();
           res.setHeader("content-type", "text/html");
-          // In an editor nothing else keeps it from the network, or other pages from framing it.
-          if (req.url !== PRE) res.setHeader("content-security-policy", "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'; frame-ancestors vscode-webview: vscode-file: https://*.vscode-cdn.net");
+          // Nothing but the project: no server on this machine either. Only VS Code may frame it.
+          res.setHeader("content-security-policy", "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'; frame-ancestors vscode-webview: vscode-file: https://*.vscode-cdn.net");
           res.end(this.html());
         });
       },
