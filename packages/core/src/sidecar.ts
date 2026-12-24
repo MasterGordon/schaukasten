@@ -1,6 +1,6 @@
 // The process an editor starts: node sidecar.js <package folder> [folder for tools]. It keeps nothing on disk but there.
 import { createInterface } from "node:readline";
-import { relative } from "node:path";
+import { relative, slash } from "./path.ts";
 import type { Page } from "./browser.ts";
 import { Host } from "./host.ts";
 import { encode, type Request, type Size } from "./protocol.ts";
@@ -125,6 +125,7 @@ const pointer = async (m: Extract<Request, { op: "pointer" }>) => {
 const lines = createInterface({ input: process.stdin });
 lines.on("line", (line) => {
   const m: Request = JSON.parse(line);
+  if ("path" in m) m.path = slash(m.path);
   if (m.op === "show") show(m).catch((e) => send({ kind: "error", id: m.id, message: String(e?.message ?? e).split("\n")[0]! }));
   else if (m.op === "open") open(m).catch((e) => say(e));
   else if (m.op === "pointer") pointer(m).catch(() => {});

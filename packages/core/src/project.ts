@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, globSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, slash } from "./path.ts";
 import { pathToFileURL } from "node:url";
 import { nextShims, paths, typeExports, unbuilt } from "./plugins.ts";
 import { aliased, read, resolveFrom, upwards } from "./tsconfig.ts";
@@ -62,11 +62,11 @@ export const files = (dir: string, config: Config) => {
   let all: string[];
   if (config.include) all = globSync(config.include, { cwd: dir });
   else
-    try { all = execFileSync("git", ["ls-files", "--", "*.tsx", "*.jsx"], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).split("\n"); }
+    try { all = execFileSync("git", ["ls-files", "--", "*.tsx", "*.jsx"], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] }).split("\n"); }
     catch { all = globSync("**/*.{tsx,jsx}", { cwd: dir, exclude: (f) => /node_modules|dist|build/.test(String(f)) }); }
-  const excluded = new Set(config.exclude ? globSync(config.exclude, { cwd: dir }) : []);
+  const excluded = new Set(config.exclude ? globSync(config.exclude, { cwd: dir }).map(slash) : []);
   const entry = entryOf(dir);
-  return [...new Set(all)].filter((f) => /\.[jt]sx$/.test(f) && !excluded.has(f)
+  return [...new Set(all.map(slash))].filter((f) => /\.[jt]sx$/.test(f) && !excluded.has(f)
     && !/(^|\/)(node_modules|__tests__|__mocks__|__stories__|tests?|e2e|cypress|playwright|\.schaukasten|\.storybook|scripts|dist)\//.test(f)
     && !/\.(test|spec|stories|story|gen|d)\.[jt]sx$/.test(f) && join(dir, f) !== entry && existsSync(join(dir, f))).sort();
 };

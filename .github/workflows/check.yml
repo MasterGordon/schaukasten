@@ -1,0 +1,18 @@
+name: Check
+on: [push, pull_request]
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      # The version in package.json. Chrome is on all three images.
+      - run: npx --yes pnpm@12.30.1 install --frozen-lockfile
+      - run: npx pnpm@12.30.1 check
+      - run: npx pnpm@12.30.1 package

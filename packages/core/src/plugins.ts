@@ -1,6 +1,6 @@
 // What Vite needs for projects that are not made for it.
 import { existsSync, realpathSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "./path.ts";
 import { aliased, read, resolveFrom, upwards } from "./tsconfig.ts";
 
 export const paths = () => ({
@@ -36,7 +36,7 @@ export const unbuilt = () => ({
   name: "schaukasten-unbuilt", enforce: "pre",
   resolveId(id: string, importer?: string) {
     const [, name, rest] = /^(?!\.)((?:@[\w.-]+\/)?[\w.-]+)(\/[^?]*)?(?:\?.*)?$/.exec(id) ?? [];
-    if (!name || !importer?.startsWith("/")) return;
+    if (!name || !importer || !isAbsolute(importer)) return;
     const manifest = upwards(dirname(importer.split("?")[0]!), join("node_modules", name, "package.json"));
     const home = manifest && dirname(realpathSync(manifest));
     if (!home || home.includes("node_modules")) return;

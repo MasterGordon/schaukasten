@@ -1,5 +1,5 @@
 // The checker's API blocks while it answers, so it runs beside the server.
-import { dirname } from "node:path";
+import { dirname } from "./path.ts";
 import { pathToFileURL } from "node:url";
 import { parentPort, workerData } from "node:worker_threads";
 import { findTypeScript } from "./typescript.ts";

@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join } from "../src/path.ts";
 import { expect, onTestFinished, test } from "vitest";
 import { findChrome } from "../src/browser.ts";
 import { check } from "../src/check.ts";
@@ -23,7 +23,7 @@ const project = (more: Record<string, string> = {}, react = "react") => {
   for (const [f, text] of Object.entries({ ...FILES, ...more })) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); }
   mkdirSync(join(dir, "node_modules/@types"), { recursive: true });
   for (const [name, from] of [["react", react], ["react-dom", react.replace("react", "react-dom")], ["@types/react", "@types/react"]] as const)
-    symlinkSync(dirname(require.resolve(from + "/package.json")), join(dir, "node_modules", name));
+    symlinkSync(dirname(require.resolve(from + "/package.json")), join(dir, "node_modules", name), "junction");
   return dir;
 };
 const statuses = async (dir: string) => {

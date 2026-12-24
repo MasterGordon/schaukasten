@@ -1,5 +1,5 @@
 // What the text at a position names: a component of this file, or one it imports, with the literal props of a usage.
-import { dirname } from "node:path";
+import { dirname } from "./path.ts";
 import { aliased, read, resolveFrom } from "./tsconfig.ts";
 
 export type Found = { file: string; name: string; usage?: { props: Record<string, unknown>; children?: string } };

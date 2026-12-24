@@ -1,6 +1,6 @@
 // Files and what their tsconfig says about imports.
 import { existsSync, globSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "./path.ts";
 
 export const read = (file: string) => { try { return readFileSync(file, "utf8"); } catch { return ""; } };
 const EXT = ["", ".tsx", ".ts", ".jsx", ".js", "/index.tsx", "/index.ts"];

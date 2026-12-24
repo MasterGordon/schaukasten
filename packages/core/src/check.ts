@@ -1,6 +1,6 @@
 // Renders every component of a project and says which do not render, and why.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve } from "./path.ts";
 import type { Page } from "./browser.ts";
 import { Host } from "./host.ts";
 import { files, FOLDER } from "./project.ts";

@@ -20,7 +20,7 @@ export class Client {
   private asks = 0;
   private waiting = new Map<number, (p: Preview) => void>();
   constructor({ sidecar, project, tools, env, log, exited }: Options) {
-    this.child = spawn(process.execPath, [sidecar, project, ...(tools ? [tools] : [])], { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, ...env } });
+    this.child = spawn(process.execPath, [sidecar, project, ...(tools ? [tools] : [])], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, env: { ...process.env, ...env } });
     this.child.stdout!.on("data", decoder((h, payload) => this.receive(h, payload, log)));
     this.child.stderr!.on("data", (d) => log?.(String(d).trimEnd()));
     this.child.stdin!.on("error", () => {});

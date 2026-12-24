@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve, served, slash } from "./path.ts";
 import { Worker } from "node:worker_threads";
 import { Browser, type Page } from "./browser.ts";
 import { attributes, FOLDER, globalStyles, loadConfig, viteOf, type Config } from "./project.ts";
@@ -51,7 +51,7 @@ export class Host {
   private missing = new WeakMap<Page, string[]>();
 
   constructor({ dir, tools, say = () => {} }: Options) {
-    this.dir = dir;
+    this.dir = dir = resolve(dir);
     this.say = say;
     // The project's configs and plugins look for their files from here.
     process.chdir(dir);
@@ -72,7 +72,7 @@ export class Host {
       this.browser.kill();
       // A moment later: Chrome writes to its profile until it is gone.
       spawn(process.execPath, ["-e", "setTimeout(() => fs.rmSync(process.argv[1], { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }), 500)", this.scratch],
-        { cwd: tmpdir(), detached: true, stdio: "ignore", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } }).unref();
+        { cwd: tmpdir(), detached: true, windowsHide: true, stdio: "ignore", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } }).unref();
     });
   }
 
@@ -89,7 +89,7 @@ export class Host {
       this.modules.set(url, code);
       this.globals.push({ what, name, url, target });
     };
-    for (const f of styles) add("style", f.startsWith("/") ? relative(this.dir, f) : f, f);
+    for (const f of styles) add("style", isAbsolute(f) ? relative(this.dir, f) : f, f);
     if (existsSync(own("setup.ts"))) add("setup", FOLDER + "/setup.ts", own("setup.ts"));
     if (existsSync(own("wrapper.tsx"))) add("wrapper", FOLDER + "/wrapper.tsx", own("wrapper.tsx"), "export { default } from " + JSON.stringify(own("wrapper.tsx")) + ";");
     this.served = { kind, dropped, styles: this.globals.filter((g) => g.what === "style").map((g) => g.name) };
@@ -102,7 +102,7 @@ export class Host {
     await this.server.listen(0);
     this.address = "http://127.0.0.1:" + this.server.httpServer.address().port;
     this.say("vite");
-    if (watch) for (const event of ["change", "add", "unlink"]) this.server.watcher.on(event, (f: string) => { this.overlays.delete(f); this.changed(f); this.onChange(f); });
+    if (watch) for (const event of ["change", "add", "unlink"]) this.server.watcher.on(event, (at: string) => { const f = slash(at); this.overlays.delete(f); this.changed(f); this.onChange(f); });
   }
   /** A file changed on disk. */
   onChange = (_file: string) => {};
@@ -125,7 +125,7 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
       load: (id: string) => {
         const path = id.split("?")[0]!;
         if (path === PRE + "page.js") return readFileSync(join(ASSETS, "page.js"), "utf8");
-        return this.modules.get(path) ?? (id.includes("?raw") ? undefined : this.overlays.get(path));
+        return this.modules.get(path) ?? (id.includes("?raw") ? undefined : this.overlays.get(slash(path)));
       },
       configureServer: (s: any) => {
         s.middlewares.use((req: any, res: any, next: any) => {
@@ -186,7 +186,7 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
     this.problems = await Promise.all(problems.map(async ([, message, url]) => {
       const g = this.globals.find((g) => g.url === url)!;
       const failure = (at: string) => this.server.transformRequest(at).then(() => undefined, (e: Error) => e.message);
-      return { what: g.name, why: this.tidy((await failure(url)) ?? (g.target.startsWith("/") ? await failure("/@fs" + g.target) : undefined) ?? message) };
+      return { what: g.name, why: this.tidy((await failure(url)) ?? (isAbsolute(g.target) ? await failure(served(g.target)) : undefined) ?? message) };
     }));
   }
   private tidy(text: string) { return text.replaceAll(this.address, "").replaceAll(this.root + "/", "").slice(0, 600); }

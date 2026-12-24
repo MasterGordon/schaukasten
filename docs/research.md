@@ -35,6 +35,12 @@ The package is about 24 KB. Nothing heavy is shipped:
 TypeScript 7's API for extensions can open a connection to the language server that is already running
 (`initializeAPIConnection` in `typescript/vscode`). Worth using later: no second checker in memory.
 
+## Other systems
+
+Developed on Linux. `path.ts` keeps every path with forward slashes, as Vite does. On 2026-12-24 a whole `check` ran with
+the Windows builds of Node, Vite and Chrome under Wine. TypeScript's synchronous API hangs there, so types were stubbed:
+types on Windows, and everything on macOS, are untested until the workflow in `.github` has run.
+
 ## The monorepo
 
 - pnpm 12: settings live in `pnpm-workspace.yaml`; install scripts run only for packages in `allowBuilds`; new
