@@ -63,7 +63,8 @@ const elements = (Comp, { component, label, usage }) => {
     by.choices.map((choice) => make({ [by.name]: choice }, title(String(choice)), String(choice))));
 };
 
-const clear = (color) => !color || color === "transparent" || /[,/] ?0\)$/.test(color);
+// "rgb(0, 255, 0)" ends in a 0 too, and is green.
+const clear = (color) => !color || color === "transparent" || /^rgba\(.*, 0\)$|\/ 0\)$/.test(color);
 const paints = (e, s) =>
   /^(IMG|CANVAS|VIDEO|INPUT|TEXTAREA|SELECT|IFRAME|path|circle|rect|line|polyline|polygon|use|image|text|ellipse)$/.test(e.tagName) ||
   [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) ||

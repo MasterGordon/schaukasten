@@ -65,16 +65,20 @@
   "scripts": {
     "build": "tsdown",
     "typecheck": "tsc",
-    "test": "vitest run --passWithNoTests",
+    "test": "tsdown && pnpm run package && vitest run",
     "package": "vsce package --no-dependencies --out schaukasten.vsix"
   },
   "devDependencies": {
     "@schaukasten/core": "workspace:*",
     "@types/node": "catalog:",
+    "@types/react": "catalog:",
     "@types/vscode": "^1.150.0",
     "@vscode/vsce": "^4.1.1",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:"
   }
 }
