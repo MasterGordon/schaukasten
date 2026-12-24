@@ -1,0 +1,25 @@
+# Schaukasten
+
+Hover a React component's name and see it, rendered by the project's own Vite.
+
+| Package | What it is |
+| --- | --- |
+| `packages/core` | The previews: serving a project, sampling props from its types, rendering in Chrome. `sidecar` is the process an editor starts, `protocol` how it talks, `client` a small client for Node. No editor in it. |
+| `packages/cli` | `schaukasten check` renders every component and says what fails, by cause. `schaukasten init` prints the same as a prompt for a coding agent. |
+| `packages/vscode` | The VS Code extension: starts the sidecar and puts its pictures in the hover. |
+
+## Work on it
+
+Node 24 or newer, and Chrome, Chromium or Edge (`SCHAUKASTEN_CHROME` names another).
+
+    npx pnpm@12 install
+    pnpm check       types and tests
+    pnpm package     packages/vscode/schaukasten.vsix
+    code --install-extension packages/vscode/schaukasten.vsix
+
+[docs/research.md](docs/research.md) has what the design rests on.
+
+## What a project can add
+
+`.schaukasten/` in a package, all of it optional: `wrapper.tsx` (the app's providers), `setup.ts` (globals, mocked
+requests), `config.ts` (styles, files, Vite overrides), `fixtures/<path of a component's file>` (examples).

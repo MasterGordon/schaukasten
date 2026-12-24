@@ -1,0 +1,5 @@
+node_modules
+dist
+*.vsix
+packages/vscode/assets
+.vscode-test

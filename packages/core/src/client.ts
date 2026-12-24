@@ -1,0 +1,52 @@
+// Starts a sidecar and talks to it. Nothing here knows an editor, and nothing heavy is imported.
+import { spawn, type ChildProcess } from "node:child_process";
+import { decoder, type Header, type Size } from "./protocol.ts";
+
+export type Preview = { kind: "frame"; name: string; width: number; height: number; image: Buffer } | { kind: "none" } | { kind: "error"; name?: string; message: string };
+export type Options = {
+  /** dist/sidecar.js */
+  sidecar: string;
+  /** The package whose components show: the folder with its package.json. */
+  project: string;
+  /** Where what is fetched once is kept; without it nothing is fetched. */
+  tools?: string;
+  env?: NodeJS.ProcessEnv;
+  log?: (line: string) => void;
+  exited?: () => void;
+};
+
+export class Client {
+  private child: ChildProcess;
+  private asks = 0;
+  private waiting = new Map<number, (p: Preview) => void>();
+  constructor({ sidecar, project, tools, env, log, exited }: Options) {
+    this.child = spawn(process.execPath, [sidecar, project, ...(tools ? [tools] : [])], { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, ...env } });
+    this.child.stdout!.on("data", decoder((h, payload) => this.receive(h, payload, log)));
+    this.child.stderr!.on("data", (d) => log?.(String(d).trimEnd()));
+    this.child.stdin!.on("error", () => {});
+    const gone = (why: string) => {
+      for (const done of this.waiting.values()) done({ kind: "error", message: why });
+      this.waiting.clear();
+      exited?.();
+    };
+    this.child.on("error", (e) => gone(e.message));
+    this.child.on("exit", (code) => gone("the preview process ended (" + code + ")"));
+  }
+  private receive(h: Header, image: Buffer, log?: (line: string) => void) {
+    if (h.kind === "log") return log?.(h.message);
+    this.waiting.get(h.id)?.(h.kind === "frame" ? { ...h, image } : h);
+    this.waiting.delete(h.id);
+  }
+  private send(message: object) { this.child.stdin!.write(JSON.stringify(message) + "\n"); }
+  open(path: string, size: Size) { this.send({ op: "open", path, ...size }); }
+  show(at: { path: string; line: number; column: number; text?: string }, size: Size): Promise<Preview> {
+    const id = ++this.asks;
+    return new Promise((done) => {
+      // A later show takes an earlier one's place in the sidecar, which then leaves it unanswered.
+      for (const [other, end] of this.waiting) { end({ kind: "none" }); this.waiting.delete(other); }
+      this.waiting.set(id, done);
+      this.send({ op: "show", id, ...at, ...size });
+    });
+  }
+  dispose() { this.child.stdin!.end(); }
+}

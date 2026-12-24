@@ -1,0 +1,22 @@
+packages:
+  - packages/*
+
+# Versions that more than one package uses; add with `pnpm add <name>`.
+catalogMode: prefer
+catalog:
+  "@types/node": ^24.0.0
+  "@types/react": ^19.3.4
+  react: ^19.3.1
+  react-dom: ^19.3.1
+  tsdown: ^0.23.12
+  typescript: 7.1.2
+  vite: ^8.4.6
+  vitest: ^5.1.2
+
+# Install scripts run only for the packages allowed here. None is needed so far.
+allowBuilds:
+  "@vscode/vsce-sign": false
+  tsdown: false
+minimumReleaseAgeExclude:
+  - tsdown@0.23.12
+  - vite@8.4.6

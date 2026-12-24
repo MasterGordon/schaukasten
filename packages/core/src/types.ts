@@ -1,0 +1,124 @@
+// What a component takes, read from the TypeScript 7 (native) checker: a small recipe for a value of each prop.
+import type * as Sync from "typescript/sync";
+
+export type Recipe =
+  | { k: "lit"; v: unknown }
+  | { k: "str"; name: string }
+  | { k: "num"; name: string }
+  | { k: "bool" }
+  | { k: "fn" }
+  | { k: "node" }
+  | { k: "date" }
+  | { k: "obj"; props: Record<string, Recipe> }
+  | { k: "arr"; of: Recipe }
+  | { k: "none" };
+
+export type Prop = { name: string; optional: boolean; recipe: Recipe; choices?: (string | number)[]; type: string };
+export type Component = { name: string; props: Prop[]; children: boolean };
+
+let SymbolFlags: typeof Sync.SymbolFlags, TypeFlags: typeof Sync.TypeFlags, API: typeof Sync.API;
+/** The project's own TypeScript 7, or one that was fetched: neither is shipped. */
+export const useTypeScript = (sync: typeof Sync) => { ({ SymbolFlags, TypeFlags, API } = sync); };
+
+export class Types {
+  api: any;
+  snapshot: any;
+  config: string;
+  root: string;
+  /** Types a component's props may still be looked into: an editor's whole state has thousands. */
+  left = 0;
+  constructor(root: string, config: string) {
+    this.root = root;
+    this.config = config;
+    this.api = new (API as any)({ cwd: root });
+    this.snapshot = this.api.createSnapshot({ openProjects: [this.config] });
+  }
+  get project() {
+    return this.snapshot.getConfiguredProject(this.config) ?? this.snapshot.getProjects()[0];
+  }
+  changed(files: string[]) {
+    const next = this.snapshot.update({ fileNotifications: { changed: files } });
+    this.snapshot.dispose();
+    this.snapshot = next;
+  }
+  /** The components a file exports, by export name. */
+  components(file: string): Component[] | undefined {
+    const { checker } = this.project;
+    const module = checker.getSymbolOfSourceFile(file);
+    if (!module) return;
+    const found: Component[] = [];
+    for (const symbol of checker.getExportsOfModule(module)) {
+      const component = this.component(checker, symbol.name, symbol);
+      if (component) found.push(component);
+    }
+    return found;
+  }
+  private component(checker: any, name: string, symbol: any): Component | undefined {
+    if (symbol.flags & SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    if (!(symbol.flags & SymbolFlags.Value)) return;
+    if (name !== "default" && !/^[A-Z]/.test(name)) return;
+    const type = checker.getTypeOfSymbol(symbol);
+    const call = type.getCallSignatures()[0];
+    const signature = call ?? type.getConstructSignatures()[0];
+    if (!signature) return;
+    // A component returns an element, or is a class whose instances render.
+    const returned = signature.getReturnType?.() ?? checker.getReturnTypeOfSignature?.(signature);
+    if (returned) {
+      const text: string = checker.typeToString(returned);
+      if (call ? !/Element|ReactNode|ReactPortal|\bany\b|^null$/.test(text) || /^Promise<[^|]*>$/.test(text) : !returned.getProperties().some((p: any) => p.name === "render")) return;
+    }
+    const parameter = signature.getParameters()[0];
+    if (!parameter) return { name, props: [], children: false };
+    const props = checker.getTypeOfSymbol(parameter);
+    this.left = 300;
+    const out: Prop[] = [];
+    let children = false;
+    for (const property of props.getProperties()) {
+      if (property.name === "children") { children = true; continue; }
+      const from = property.declarations?.[0]?.path ?? "";
+      if (String(from).includes("node_modules") && property.flags & SymbolFlags.Optional) continue;
+      if (/^(className|style|ref|key|as|asChild)$/.test(property.name)) continue;
+      const optional = !!(property.flags & SymbolFlags.Optional);
+      const of = checker.getNonNullableType(checker.getTypeOfSymbol(property));
+      const choices = this.choices(of);
+      out.push({ name: property.name, optional, type: checker.typeToString(of), ...(choices && { choices }), recipe: optional ? { k: "none" } : this.recipe(checker, property.name, of, 0) });
+    }
+    return { name, props: out, children };
+  }
+  private choices(type: any) {
+    if (!(type.flags & TypeFlags.Union)) return;
+    const types = type.getTypes();
+    if (types.every((t: any) => t.flags & (TypeFlags.StringLiteral | TypeFlags.NumberLiteral))) return types.map((t: any) => t.value);
+  }
+  private recipe(checker: any, name: string, type: any, depth: number): Recipe {
+    if (this.left-- <= 0) return { k: "none" };
+    const text: string = checker.typeToString(type);
+    if (/^(React\.)?(ReactNode|ReactElement|JSX\.Element)/.test(text)) return { k: "node" };
+    if (text === "Date") return { k: "date" };
+    const f = type.flags;
+    if (f & (TypeFlags.StringLiteral | TypeFlags.NumberLiteral)) return { k: "lit", v: type.value };
+    if (f & TypeFlags.String) return { k: "str", name };
+    if (f & TypeFlags.Number) return { k: "num", name };
+    if (text === "boolean" || f & TypeFlags.BooleanLiteral) return { k: "bool" };
+    if (f & TypeFlags.Union) {
+      const first = type.getTypes().find((t: any) => !(t.flags & (TypeFlags.Undefined | TypeFlags.Null)));
+      return first ? this.recipe(checker, name, first, depth) : { k: "none" };
+    }
+    if (depth > 4) return { k: "none" };
+    if (type.getCallSignatures?.().length) return { k: "fn" };
+    if (checker.isArrayLikeType(type)) {
+      const of = type.getNumberIndexType();
+      return of ? { k: "arr", of: this.recipe(checker, name, of, depth + 1) } : { k: "lit", v: [] };
+    }
+    if (f & (TypeFlags.Object | TypeFlags.Intersection)) {
+      const props: Record<string, Recipe> = {};
+      for (const property of type.getProperties()) {
+        if (property.flags & SymbolFlags.Optional) continue;
+        props[property.name] = this.recipe(checker, property.name, checker.getNonNullableType(checker.getTypeOfSymbol(property)), depth + 1);
+      }
+      return { k: "obj", props };
+    }
+    return { k: "none" };
+  }
+  close() { this.api.close(); }
+}

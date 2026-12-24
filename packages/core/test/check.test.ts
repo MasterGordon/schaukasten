@@ -1,0 +1,41 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { expect, onTestFinished, test } from "vitest";
+import { findChrome } from "../src/browser.ts";
+import { check } from "../src/check.ts";
+
+const require = createRequire(import.meta.url);
+const FILES = {
+  "package.json": '{ "name": "fixture", "type": "module" }',
+  "tsconfig.json": '{ "compilerOptions": { "jsx": "react-jsx", "module": "esnext", "moduleResolution": "bundler", "strict": true, "types": [] }, "include": ["src"] }',
+  "src/Button.tsx": `import type { ReactElement } from "react";
+export const Button = ({ kind, children }: { kind: "one" | "two"; children: string }): ReactElement => <button data-kind={kind}>{children}</button>;`,
+  "src/Themed.tsx": `import { createContext, useContext, type ReactElement } from "react";
+export const Theme = createContext<{ color: string } | null>(null);
+export const Themed = (): ReactElement => <b style={{ color: useContext(Theme)!.color }}>themed</b>;`,
+  "src/Nothing.tsx": "export const Nothing = (): null => null;",
+};
+const project = (more: Record<string, string> = {}) => {
+  const dir = mkdtempSync(join(tmpdir(), "schaukasten-test-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  for (const [f, text] of Object.entries({ ...FILES, ...more })) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); }
+  mkdirSync(join(dir, "node_modules/@types"), { recursive: true });
+  for (const name of ["react", "react-dom", "@types/react"]) symlinkSync(dirname(require.resolve(name + "/package.json")), join(dir, "node_modules", name));
+  return dir;
+};
+const statuses = async (dir: string) => {
+  const { text, results } = await check({ dir });
+  return { text, of: Object.fromEntries(results.map((r) => [r.label, r.status])) };
+};
+
+test.skipIf(!findChrome())("what renders, what fails and why; then with a wrapper", { timeout: 60_000 }, async () => {
+  const bare = await statuses(project());
+  expect(bare.of).toEqual({ Button: "ok", Themed: "error", Nothing: "empty" });
+  expect(bare.text).toContain("Cannot read properties of null (reading 'color')");
+  const wrapped = await statuses(project({
+    ".schaukasten/wrapper.tsx": 'import { Theme } from "../src/Themed";\nexport default ({ children }) => <Theme value={{ color: "red" }}>{children}</Theme>;',
+  }));
+  expect(wrapped.of).toEqual({ Button: "ok", Themed: "ok", Nothing: "empty" });
+});

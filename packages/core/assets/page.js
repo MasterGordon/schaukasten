@@ -1,0 +1,171 @@
+// The page: renders one component with sampled props and says what came of it. No JSX: nothing transforms it.
+import { createElement as h, Component, Fragment, Suspense } from "react";
+import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
+
+const stage = document.getElementById("stage");
+const problems = [];
+let Wrap = Fragment, root, failure, player;
+
+class Boundary extends Component {
+  state = {};
+  static getDerivedStateFromError(error) { return { error }; }
+  render() { return this.state.error ? null : this.props.children; }
+}
+
+const title = (name) => name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
+const HOUR = 3600e3;
+const PICTURE = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#7aa2f7"/><circle cx="48" cy="38" r="18" fill="#fff"/><path d="M12 96a36 36 0 0 1 72 0" fill="#fff"/></svg>');
+
+// A value for a prop, from what the checker said its type is and what its name suggests.
+const sample = (recipe) => {
+  switch (recipe.k) {
+    case "lit": return recipe.v;
+    case "str":
+      if (/^(src|image|img|avatar|picture|logo|photo)$|(Src|Image|Img|Avatar)$|(image|avatar|logo|picture).?url$/i.test(recipe.name)) return PICTURE;
+      if (/href|link|url|to$|path/i.test(recipe.name)) return "/";
+      if (/color/i.test(recipe.name)) return "#7aa2f7";
+      if (/(At|Date|date|time)$/.test(recipe.name)) return new Date(Date.now() - HOUR).toISOString();
+      if (/email/i.test(recipe.name)) return "ada@example.com";
+      if (/id$/i.test(recipe.name)) return "a1b2c3";
+      return title(recipe.name);
+    case "num":
+      if (/started|created|start/i.test(recipe.name)) return Date.now() - 2 * HOUR;
+      if (/finished|updated|ended|time|date|At$/.test(recipe.name)) return Date.now() - HOUR;
+      if (/width|height/i.test(recipe.name)) return 200;
+      if (/size/i.test(recipe.name)) return 24;
+      return /stage|level|index|count/i.test(recipe.name) ? 3 : 42;
+    case "bool": return false;
+    case "fn": return () => {};
+    case "node": return "Content";
+    case "date": return new Date();
+    case "arr": return [sample(recipe.of), sample(recipe.of)];
+    case "obj": return Object.fromEntries(Object.entries(recipe.props).map(([k, r]) => [k, sample(r)]));
+  }
+};
+
+const elements = (Comp, { component, label, usage }) => {
+  const props = {};
+  for (const p of component?.props ?? []) if (!p.optional) props[p.name] = p.choices ? p.choices[0] : sample(p.recipe);
+  const make = (extra, text, key) =>
+    component?.children ? h(Comp, { ...props, ...extra, key }, text) : h(Comp, { ...props, ...extra, key });
+  if (usage) return make(usage.props, usage.children ?? title(label));
+  // Every choice of the first prop that has a few: a button's variants side by side.
+  const by = component?.props.find((p) => p.choices?.length > 1 && p.choices.length <= 8);
+  if (!by) return make({}, title(label));
+  return h("div", { style: { display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" } },
+    by.choices.map((choice) => make({ [by.name]: choice }, title(String(choice)), String(choice))));
+};
+
+const clear = (color) => !color || color === "transparent" || /[,/] ?0\)$/.test(color);
+const paints = (e, s) =>
+  /^(IMG|CANVAS|VIDEO|INPUT|TEXTAREA|SELECT|IFRAME|path|circle|rect|line|polyline|polygon|use|image|text|ellipse)$/.test(e.tagName) ||
+  [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) ||
+  !clear(s.backgroundColor) || s.backgroundImage !== "none" || s.boxShadow !== "none" ||
+  ["Top", "Right", "Bottom", "Left"].some((side) => parseFloat(s["border" + side + "Width"]) > 0 && !clear(s["border" + side + "Color"]));
+// The box of what shows, without what covers the whole page (a dialog's backdrop); painted: any of it can be seen.
+const box = () => {
+  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity, painted = false;
+  for (const e of document.body.querySelectorAll("*")) {
+    if (e === stage || /^(SCRIPT|STYLE)$/.test(e.tagName)) continue;
+    const q = e.getBoundingClientRect();
+    if (q.width < 1 || q.height < 1 || (q.width >= innerWidth && q.height >= innerHeight) || (q.width <= 1 && q.height <= 1)) continue;
+    const s = getComputedStyle(e);
+    if (s.visibility === "hidden" || (s.position === "absolute" && s.clip !== "auto")) continue;
+    painted ||= paints(e, s);
+    l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom);
+  }
+  return r > l ? { l, t, r, b, painted } : undefined;
+};
+// The app's background is often its layout's, not the page's: without one, the one that what shows can be read on.
+const LIGHT = "#fff", DARK = "#18181b";
+const pixel = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+const rgba = (color) => {
+  pixel.clearRect(0, 0, 1, 1);
+  pixel.fillStyle = color;
+  pixel.fillRect(0, 0, 1, 1);
+  return pixel.getImageData(0, 0, 1, 1).data;
+};
+const LEANING = "schaukasten-dark";
+const readable = () => {
+  const { body, documentElement: html } = document;
+  body.style.background = body.style.color = "";
+  if (rgba(getComputedStyle(body).backgroundColor)[3] || rgba(getComputedStyle(html).backgroundColor)[3]) return;
+  const plain = getComputedStyle(body).color;
+  let light = 0, dark = 0;
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const at = walker.currentNode.parentElement, length = walker.currentNode.data.trim().length;
+    // Text no one gave a color says nothing.
+    if (!length || at.closest("script,style") || getComputedStyle(at).color === plain) continue;
+    let e = at;
+    for (; e !== body; e = e.parentElement) { const s = getComputedStyle(e); if (s.backgroundImage !== "none" || rgba(s.backgroundColor)[3] > 127) break; }
+    if (e !== body) continue;
+    const [r, g, b, a] = rgba(getComputedStyle(at).color);
+    if (a) 0.2126 * r + 0.7152 * g + 0.0722 * b > 150 * (a / 255) ? (light += length) : (dark += length);
+  }
+  if (light !== dark) localStorage.setItem(LEANING, light > dark ? "1" : "");
+  // Nothing to go by here: like the project's other components, or its theme.
+  const isDark = light !== dark ? light > dark : !!(localStorage.getItem(LEANING) ?? (html.matches(".dark,[data-theme=dark]") || body.matches(".dark")));
+  body.style.background = isDark ? DARK : LIGHT;
+  if (isDark && plain === "rgb(0, 0, 0)") body.style.color = "#ffffffe6";
+};
+const frame = () => new Promise((done) => requestAnimationFrame(() => done()));
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const told = (e) => String(e?.message ?? e);
+const names = (stack) => [...(stack ?? "").matchAll(/^\s+at ([\w$.]+)/gm)].map((m) => m[1]).filter((n) => /^[A-Z]/.test(n) && !/^(Boundary|Suspense)$/.test(n)).slice(0, 4);
+
+window.__hide = () => { clearInterval(player); root?.unmount(); root = undefined; };
+window.__show = async (ask) => {
+  window.__hide();
+  failure = undefined;
+  // Styles that changed with a source: a new Tailwind class.
+  for (const url of ask.styles ?? []) await import(/* @vite-ignore */ url);
+  const { M, F } = await import(/* @vite-ignore */ ask.url);
+  const Comp = M[ask.name], made = ask.usage ? undefined : F?.[ask.name];
+  if (!made && (!Comp || !/^(function|object)$/.test(typeof Comp) || (typeof Comp === "object" && !Comp.$$typeof))) return { status: "skip" };
+  if (Comp?.$$typeof === Symbol.for("react.context") && !made) return { status: "skip" };
+  const failed = (e, info) => { failure ??= { message: told(e), within: names(info?.componentStack) }; };
+  stage.style.width = "";
+  root = createRoot(stage, { onUncaughtError: failed, onCaughtError: failed, onRecoverableError() {} });
+  try { flushSync(() => root.render(h(Boundary, null, h(Wrap, null, h(Suspense, { fallback: h("i", { "data-waiting": "" }) }, made ? h(made) : elements(Comp, ask)))))); } catch (e) { failed(e); }
+  const error = () => failure && { status: "error", ...failure };
+  if (failure) return error();
+  const images = [...document.images].filter((i) => !i.complete);
+  if (images.length) await Promise.race([Promise.all(images.map((i) => i.decode().catch(() => {}))), wait(400)]);
+  let at = box();
+  // Nothing yet: what is loaded lazily, or shown by an effect.
+  for (const end = performance.now() + (stage.querySelector("[data-waiting]") ? 4000 : 500); !failure && !at?.painted && performance.now() < end; at = box()) await wait(30);
+  if (!at || at.r - at.l < 24 || /(^|\s)w-full(\s|$)/.test(stage.firstElementChild?.className ?? "")) { stage.style.width = "560px"; await frame(); at = box(); }
+  for (let i = 0, same = 0; same < 3 && i < 30; i++) {
+    await frame();
+    const next = box();
+    same = next?.l === at?.l && next?.t === at?.t && next?.r === at?.r && next?.b === at?.b ? same + 1 : 0;
+    at = next;
+  }
+  if (failure) return error();
+  if (stage.querySelector("[data-waiting]")) return { status: "error", message: "it never stops loading (a Suspense that does not resolve)", within: [] };
+  if (!at) return { status: "empty", html: stage.innerHTML.slice(0, 200) };
+  if (!at.painted) return { status: "empty", html: stage.innerHTML.slice(0, 200) };
+  readable();
+  // One that animates on a press is pressed.
+  if (ask.play) {
+    const press = () => (stage.querySelector("img,button,[role=button],[onclick]") ?? stage.firstElementChild)?.click();
+    setTimeout(press, 250);
+    player = setInterval(press, 1300);
+  }
+  const grow = ask.play ? 0.11 : 0;
+  const px = 12 + (at.r - at.l) * grow, py = 12 + (at.b - at.t) * grow;
+  const x = Math.max(0, at.l - px), y = Math.max(0, at.t - py);
+  return { status: "ok", x, y, width: Math.min(at.r + px, innerWidth) - x, height: Math.min(at.b + py, innerHeight) - y };
+};
+addEventListener("click", (e) => { if (e.target.closest?.("a")) e.preventDefault(); });
+
+// What the project loads globally, then the folder's setup and wrapper; one that fails leaves the others.
+for (const [what, url] of window.__globals) {
+  try {
+    const module = await import(/* @vite-ignore */ url);
+    if (what === "wrapper") Wrap = module.default;
+  } catch (e) { problems.push([what, told(e), url]); }
+}
+window.__schaukastenReady(JSON.stringify(problems));

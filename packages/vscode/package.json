@@ -1,0 +1,80 @@
+{
+  "name": "schaukasten-vscode",
+  "displayName": "Schaukasten",
+  "description": "See a React component when you hover its name.",
+  "version": "0.0.1",
+  "publisher": "schaukasten",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "vscode": "^1.151.0"
+  },
+  "categories": [
+    "Visualization",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "react",
+    "preview",
+    "component",
+    "hover"
+  ],
+  "main": "./dist/extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [
+    "onLanguage:typescriptreact",
+    "onLanguage:javascriptreact"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Previews run the project's code."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "Previews need the project on disk."
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "schaukasten.restart",
+        "title": "Restart Previews",
+        "category": "Schaukasten"
+      },
+      {
+        "command": "schaukasten.log",
+        "title": "Show Log",
+        "category": "Schaukasten"
+      }
+    ],
+    "configuration": {
+      "title": "Schaukasten",
+      "properties": {
+        "schaukasten.chrome": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "The Chrome, Chromium or Edge that renders previews. Empty: the first one found."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc",
+    "test": "vitest run --passWithNoTests",
+    "package": "vsce package --no-dependencies --out schaukasten.vsix"
+  },
+  "devDependencies": {
+    "@schaukasten/core": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/vscode": "^1.150.0",
+    "@vscode/vsce": "^4.1.1",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

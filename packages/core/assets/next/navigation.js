@@ -1,0 +1,12 @@
+const router = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
+export const useRouter = () => router;
+export const usePathname = () => "/";
+const query = new URLSearchParams();
+export const useSearchParams = () => query;
+const params = {};
+export const useParams = () => params;
+export const useSelectedLayoutSegment = () => null;
+export const useSelectedLayoutSegments = () => [];
+export const redirect = () => {};
+export const permanentRedirect = redirect;
+export const notFound = () => {};

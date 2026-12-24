@@ -1,0 +1,246 @@
+// One project being shown: its Vite server, a Chrome, the type checker, and the pages components render on.
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve } from "node:path";
+import { Worker } from "node:worker_threads";
+import { Browser, type Page } from "./browser.ts";
+import { attributes, FOLDER, globalStyles, loadConfig, viteOf, type Config } from "./project.ts";
+import { exportsOf, type Found } from "./source.ts";
+import type { Component } from "./types.ts";
+
+const PRE = "/__schaukasten__/";
+const VIEW = { width: 1100, height: 800 };
+const LIMIT = 12_000;
+const ASSETS = join(import.meta.dirname, "../assets");
+const literal = (f: string) => f.replace(/[\\()[\]{}!*?+@$]/g, "\\$&");
+const within = <T>(work: Promise<T>, ms: number, why: string) => {
+  let timer: NodeJS.Timeout;
+  return Promise.race([work, new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error(why)), ms); })]).finally(() => clearTimeout(timer));
+};
+
+export type Outcome =
+  | { status: "ok"; x: number; y: number; width: number; height: number }
+  | { status: "error"; message: string; within?: string[]; hung?: boolean }
+  | { status: "empty"; html?: string }
+  | { status: "skip" };
+export type Options = { dir: string; tools?: string; say?: (...words: unknown[]) => void };
+
+export class Host {
+  readonly dir: string;
+  readonly config: Promise<Config>;
+  /** Buffers that differ from their files. */
+  readonly overlays = new Map<string, string>();
+  /** What every component misses: a global style, the wrapper. */
+  problems: { what: string; why: string }[] = [];
+  /** What was served with; set once started. */
+  served = { kind: "", dropped: [] as string[], styles: [] as string[] };
+  private say: (...words: unknown[]) => void;
+  private scratch = mkdtempSync(join(tmpdir(), "schaukasten-"));
+  private browser: Browser;
+  private worker: Worker;
+  private asks = new Map<number, (c: Component[] | undefined) => void>();
+  private typed = new Map<string, Promise<Component[] | undefined>>();
+  private count = 0;
+  private urls = new Map<string, string>();
+  private modules = new Map<string, string>();
+  private globals: { what: string; name: string; url: string; target: string }[] = [];
+  private server: any;
+  private address = "";
+  private root = "";
+  private missing = new WeakMap<Page, string[]>();
+
+  constructor({ dir, tools, say = () => {} }: Options) {
+    this.dir = dir;
+    this.say = say;
+    // The project's configs and plugins look for their files from here.
+    process.chdir(dir);
+    // Rolldown's allocator keeps what bundling took unless told to give it back.
+    process.env.MIMALLOC_PURGE_DELAY = "0";
+    this.config = loadConfig(dir).catch((e) => { throw new Error(`${FOLDER}/config.ts does not load: ${e.message}`); });
+    this.config.catch(() => {});
+    this.browser = new Browser(join(this.scratch, "chrome"));
+    this.worker = new Worker(new URL(import.meta.url.endsWith(".ts") ? "./types-worker.ts" : "./types-worker.js", import.meta.url), { workerData: { dir, tools } });
+    this.worker.on("message", (m) => {
+      if (m.say) return say(m.say);
+      if (m.problem) say("types: " + m.problem);
+      this.asks.get(m.id)?.(m.components);
+      this.asks.delete(m.id);
+    });
+    this.worker.on("error", (e) => { say("types: " + e); for (const done of this.asks.values()) done(undefined); this.asks.clear(); });
+    process.on("exit", () => {
+      this.browser.kill();
+      // A moment later: Chrome writes to its profile until it is gone.
+      spawn(process.execPath, ["-e", "setTimeout(() => fs.rmSync(process.argv[1], { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }), 500)", this.scratch],
+        { cwd: tmpdir(), detached: true, stdio: "ignore", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } }).unref();
+    });
+  }
+
+  /** Serves the project. entries: files whose dependencies are bundled at once; what others import is found when they show. */
+  async start(entries: string[], { watch = false, sources = entries } = {}) {
+    const config = await this.config;
+    const { vite, kind, dropped, config: base } = await viteOf(this.dir, config, sources.map((f) => relative(this.dir, f)));
+    this.say("vite config");
+    this.root = resolve(this.dir, base.root ?? ".");
+    const own = (name: string) => join(this.dir, FOLDER, name);
+    const styles = config.css?.map((f) => (f.startsWith(".") || existsSync(join(this.dir, f)) ? resolve(this.dir, f) : f)) ?? globalStyles(this.dir);
+    const add = (what: string, name: string, target: string, code = "import " + JSON.stringify(target) + ";") => {
+      const url = PRE + "g" + this.globals.length + ".js";
+      this.modules.set(url, code);
+      this.globals.push({ what, name, url, target });
+    };
+    for (const f of styles) add("style", f.startsWith("/") ? relative(this.dir, f) : f, f);
+    if (existsSync(own("setup.ts"))) add("setup", FOLDER + "/setup.ts", own("setup.ts"));
+    if (existsSync(own("wrapper.tsx"))) add("wrapper", FOLDER + "/wrapper.tsx", own("wrapper.tsx"), "export { default } from " + JSON.stringify(own("wrapper.tsx")) + ";");
+    this.served = { kind, dropped, styles: this.globals.filter((g) => g.what === "style").map((g) => g.name) };
+    this.server = await vite.createServer(vite.mergeConfig(base, {
+      configFile: false, root: this.root, base: "/", mode: "development", cacheDir: join(this.scratch, "vite"), logLevel: "silent", clearScreen: false, appType: "custom",
+      server: { host: "127.0.0.1", port: 0, hmr: false, ...(!watch && { watch: null }) },
+      optimizeDeps: { entries: entries.map(literal), include: ["react", "react-dom", "react-dom/client"] },
+      plugins: [this.plugin()],
+    })).catch((e: Error) => { throw new Error("Vite does not start: " + e.message); });
+    await this.server.listen(0);
+    this.address = "http://127.0.0.1:" + this.server.httpServer.address().port;
+    this.say("vite");
+    if (watch) for (const event of ["change", "add", "unlink"]) this.server.watcher.on(event, (f: string) => { this.overlays.delete(f); this.changed(f); this.onChange(f); });
+  }
+  /** A file changed on disk. */
+  onChange = (_file: string) => {};
+
+  private html() {
+    const on = attributes(this.dir);
+    return `<!doctype html><html ${on.html}><head><meta charset="utf-8"><style>#stage{width:fit-content;max-width:calc(100vw - 48px);margin:24px}</style><script>
+window.process ??= { env: { NODE_ENV: "development" } }; window.global ??= window;
+window.$RefreshReg$ = () => {}; window.$RefreshSig$ = () => (type) => type; window.__vite_plugin_react_preamble_installed__ = true;
+window.WebSocket = class extends EventTarget { static CONNECTING=0; static OPEN=1; static CLOSING=2; static CLOSED=3; readyState=0; send(){} close(){} };
+window.EventSource = class extends EventTarget { readyState=0; close(){} };
+window.alert = window.confirm = window.prompt = window.open = () => null;
+window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
+</script></head><body ${on.body}><div id="stage"></div><script type="module" src="${PRE}page.js"></script></body></html>`;
+  }
+  private plugin() {
+    return {
+      name: "schaukasten", enforce: "pre",
+      resolveId: (id: string) => (id.startsWith(PRE) ? id.split("?")[0] : undefined),
+      load: (id: string) => {
+        const path = id.split("?")[0]!;
+        if (path === PRE + "page.js") return readFileSync(join(ASSETS, "page.js"), "utf8");
+        return this.modules.get(path) ?? (id.includes("?raw") ? undefined : this.overlays.get(path));
+      },
+      configureServer: (s: any) => {
+        s.middlewares.use((req: any, res: any, next: any) => {
+          if (req.url !== PRE) return next();
+          res.setHeader("content-type", "text/html");
+          res.end(this.html());
+        });
+      },
+    };
+  }
+
+  // ---- sources
+  sourceOf(file: string) { return this.overlays.get(file) ?? readFileSync(file, "utf8"); }
+  typesOf(file: string) {
+    let got = this.typed.get(file);
+    if (!got) this.typed.set(file, (got = new Promise((done) => { this.asks.set(++this.count, done); this.worker.postMessage({ id: this.count, file }); })));
+    return got;
+  }
+  /** Buffer text that is not the file's; the last newline aside, which some editors leave out. */
+  edited(file: string, text: string) {
+    if (text.trimEnd() === this.sourceOf(file).trimEnd()) return false;
+    this.overlays.set(file, text);
+    this.changed(file);
+    return true;
+  }
+  private changed(file: string) {
+    const now = Date.now(), graph = this.server?.moduleGraph;
+    const stale = (at: string) => { for (const m of graph?.getModulesByFile(at) ?? []) graph.invalidateModule(m, new Set(), now, true); };
+    stale(file);
+    if (!/\.[jt]sx?$/.test(file)) return;
+    this.typed.clear();
+    this.worker.postMessage({ changed: [file] });
+    for (const g of this.globals) if (g.what === "style") stale(g.target);
+  }
+  private stamped(url: string) {
+    let at = 0;
+    for (const m of this.server.moduleGraph.getModulesByFile(url) ?? []) at = Math.max(at, m.lastHMRTimestamp);
+    return at ? url + "?t=" + at : url;
+  }
+  fixtureOf(file: string) {
+    const at = join(this.dir, FOLDER, "fixtures", relative(this.dir, file).replaceAll("../", "__/"));
+    return existsSync(at) ? at : undefined;
+  }
+
+  // ---- pages
+  async page(old?: Page) {
+    old?.close();
+    const page = await this.browser.page(VIEW.width, VIEW.height);
+    this.missing.set(page, []);
+    page.on["Network.responseReceived"] = (p) => { if (p.response.status >= 400) this.missing.get(page)!.push(p.response.url); };
+    await this.reload(page);
+    return page;
+  }
+  async reload(page: Page) {
+    const ready = new Promise<string>((done) => { page.on["Runtime.bindingCalled"] = (p) => done(p.payload); });
+    await page.send("Page.navigate", { url: this.address + PRE });
+    const problems: [string, string, string][] = JSON.parse(await within(ready, 60_000, "the preview page does not load"));
+    this.problems = await Promise.all(problems.map(async ([, message, url]) => {
+      const g = this.globals.find((g) => g.url === url)!;
+      const failure = (at: string) => this.server.transformRequest(at).then(() => undefined, (e: Error) => e.message);
+      return { what: g.name, why: this.tidy((await failure(url)) ?? (g.target.startsWith("/") ? await failure("/@fs" + g.target) : undefined) ?? message) };
+    }));
+  }
+  private tidy(text: string) { return text.replaceAll(this.address, "").replaceAll(this.root + "/", "").slice(0, 600); }
+  /** Why a module did not load: what Vite says about the one it could not serve. */
+  private async reason(page: Page, message: string) {
+    if (/dynamically imported module|Outdated/.test(message))
+      for (const url of this.missing.get(page)!.slice().reverse()) {
+        const why = await this.server.transformRequest(url.slice(this.address.length).replace(/[?&]t=\d+/, "")).then(() => undefined, (e: Error) => e.message);
+        if (why) return why as string;
+      }
+    return message;
+  }
+
+  /** Renders a component on a page and says where it is. */
+  async show(page: Page, { file, name, usage }: Found, label = name): Promise<Outcome> {
+    const source = this.sourceOf(file), fixture = this.fixtureOf(file);
+    let url = this.urls.get(file);
+    if (!url) this.urls.set(file, (url = PRE + "c" + this.urls.size + ".js"));
+    this.modules.set(url, "import * as M from " + JSON.stringify(file) + ";\nexport { M };\n"
+      + (fixture ? "import * as F from " + JSON.stringify(fixture) + ";\nexport { F };" : "export const F = undefined;"));
+    const component = (await this.typesOf(file))?.find((c) => c.name === name);
+    // A string the source compares with literals takes one of them.
+    for (const p of component?.props ?? [])
+      if (p.recipe.k === "str" && !p.choices) {
+        const choices = [...source.matchAll(new RegExp("\\b" + p.name + "\\s*={2,3}\\s*[\"']([^\"']+)[\"']", "g"))].map((m) => m[1]!);
+        if (choices.length) p.choices = [...new Set(choices)];
+      }
+    if (label === "default") label = [...exportsOf(source)].find(([, as]) => as === "default")?.[0] ?? label;
+    this.missing.get(page)!.length = 0;
+    try {
+      return this.cleaned(await within(page.call("window.__show", {
+        url: this.stamped(url), name, label, usage, component,
+        styles: this.globals.filter((g) => g.what === "style").map((g) => this.stamped(g.url)).filter((u) => u.includes("?t=")),
+        play: /from "(motion|framer-motion)/.test(source) && /\banimate\(/.test(source) && /onClick/.test(source),
+      }), LIMIT, "it hangs: no answer in 12 s"));
+    } catch (e) {
+      const message = String((e as Error).message).replace(/^\w*Error: /, "").split("\n    at ")[0]!;
+      return { status: "error", message: this.tidy(await this.reason(page, message)), hung: message.startsWith("it hangs") };
+    }
+  }
+  private cleaned(o: Outcome): Outcome { return o.status === "error" ? { ...o, message: this.tidy(o.message) } : o; }
+
+  async shoot(page: Page, clip: { x: number; y: number; width: number; height: number }, scale = 1) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png", optimizeForSpeed: true, clip: { ...clip, width: Math.max(1, clip.width), height: Math.max(1, clip.height), scale } });
+    return data as string;
+  }
+  /** A picture of a page of its own, whole. */
+  async picture(html: string, width: number) {
+    const page = await this.browser.page(width, 1000);
+    const { frameTree } = await page.send("Page.getFrameTree");
+    await page.send("Page.setDocumentContent", { frameId: frameTree.frame.id, html });
+    const height = await page.call("(async () => { await Promise.all([...document.images].map((i) => i.decode().catch(() => {}))); return document.documentElement.scrollHeight; })", 0);
+    const { data } = await page.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width, height, scale: 1 } });
+    page.close();
+    return Buffer.from(data, "base64");
+  }
+}
