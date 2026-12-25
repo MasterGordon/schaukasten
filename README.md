@@ -6,7 +6,7 @@ Hover a React component's name in VS Code and see it, rendered by the project's 
 
 "Schaukasten: Open Preview to the Side" shows the component at the cursor live, with its variants, light and dark.
 
-![The same button live in the side panel](docs/pictures/panel.png)
+![A hotel card live in the side panel](docs/pictures/panel.png)
 
 Sample props come from the component's TypeScript types, so there are no stories to write.
 [The extension's README](packages/vscode/README.md) says what it needs, what runs and what is downloaded.

@@ -2,9 +2,13 @@
 
 Hover a React component's name and see it.
 
+![A button and its variants, shown while the mouse is over its name](https://raw.githubusercontent.com/MasterGordon/schaukasten/main/docs/pictures/hover.png)
+
 - **On hover:** the component, drawn with your project's own styles and build setup. On its definition you see its variants, on a usage the props given there, as far as the file itself can say what they are. Edits count before you save them.
 - **To the side:** "Schaukasten: Open Preview to the Side" shows the component at the cursor live. Click it, type in it, set its props, try it at the width of a phone, switch between light and dark. It keeps its state while you edit.
 - **No stories to write:** sample props come from the component's TypeScript types.
+
+![A hotel card live beside its code, with a field for each of its props](https://raw.githubusercontent.com/MasterGordon/schaukasten/main/docs/pictures/panel.png)
 
 ## What it needs
 

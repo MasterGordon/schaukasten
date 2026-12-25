@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+- Finds the Node.js of fnm, nvm, Volta, mise, asdf and nodenv, also when VS Code was not started from a terminal. Without it, "Copy Setup Prompt" could end with "the check ended (null)".
+- Says so when a check or a preview crashes.
+- Pictures in the README.
+
 ## 0.1.0
 
 First release: previews on hover, a live preview to the side, and a setup prompt for coding agents.
