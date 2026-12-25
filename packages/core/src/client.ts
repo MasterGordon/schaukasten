@@ -1,6 +1,7 @@
 // Starts a sidecar and talks to it. Nothing here knows an editor, and nothing heavy is imported.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { decoder, type Edits, type Header, type Panel, type Size } from "./protocol.ts";
 export type { Panel };
@@ -17,15 +18,38 @@ export const projectOf = (file: string) => {
   return own;
 };
 
+/** Every Node there may be, the likeliest first. An editor started from the desktop often has a PATH without the one a
+ *  version manager adds in a shell, so also where those keep theirs. */
+export const nodesOf = (env = process.env, home = homedir()) => {
+  const windows = process.platform === "win32", data = env.XDG_DATA_HOME || join(home, ".local/share"), nvm = join(env.NVM_DIR || join(home, ".nvm"), "versions/node");
+  const newest = (dir: string) => { try { return readdirSync(dir).sort((a, b) => b.localeCompare(a, "en", { numeric: true })).map((v) => join(dir, v)); } catch { return []; } };
+  const fnm = [env.FNM_DIR, join(data, "fnm"), join(home, ".fnm"), join(home, "Library/Application Support/fnm"), env.APPDATA && join(env.APPDATA, "fnm")].filter((d) => !!d) as string[];
+  return [...new Set([
+    ...(env.PATH ?? env.Path ?? "").split(delimiter).filter(Boolean),
+    ...fnm.map((d) => join(d, "aliases/default", windows ? "" : "bin")),
+    ...(windows ? [join(env.ProgramFiles || "C:\\Program Files", "nodejs")] : [
+      ...newest(nvm).map((d) => join(d, "bin")),
+      join(env.VOLTA_HOME || join(home, ".volta"), "bin"), join(env.MISE_DATA_DIR || join(data, "mise"), "shims"), join(env.ASDF_DATA_DIR || join(home, ".asdf"), "shims"), join(home, ".nodenv/shims"),
+      "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin",
+    ]),
+  ])].map((d) => join(d, windows ? "node.exe" : "node")).filter((f) => existsSync(f));
+};
+
 let node: string | undefined;
 /** The user's own Node if it is new enough, else what runs this. Native modules a project's Vite plugins load, such as
  *  sharp, can crash in an editor's Electron. */
 export const findNode = () => {
   if (node) return node;
-  const found = (process.env.PATH ?? "").split(delimiter).filter(Boolean).map((d) => join(d, process.platform === "win32" ? "node.exe" : "node")).find((f) => existsSync(f));
-  const [major = 0, minor = 0] = found ? (/^v(\d+)\.(\d+)/.exec(spawnSync(found, ["--version"], { encoding: "utf8", timeout: 3000, windowsHide: true }).stdout ?? "") ?? []).slice(1).map(Number) : [];
-  // 22.18 is the first to load .schaukasten/config.ts as it is.
-  return (node = found && (major > 22 || (major === 22 && minor >= 18)) ? found : process.execPath);
+  return (node = nodesOf().find((f) => {
+    const [major = 0, minor = 0] = (/^v(\d+)\.(\d+)/.exec(spawnSync(f, ["--version"], { encoding: "utf8", timeout: 3000, windowsHide: true }).stdout ?? "") ?? []).slice(1).map(Number);
+    // 22.18 is the first to load .schaukasten/config.ts as it is.
+    return major > 22 || (major === 22 && minor >= 18);
+  }) ?? process.execPath);
+};
+/** Why a process is gone. Windows has no signals: a crash is a large code there. */
+const ended = (what: string, code: number | null, signal: NodeJS.Signals | null) => {
+  if (!signal && (code ?? 0) <= 255) return `${what} ended (${code})`;
+  return `${what} crashed (${signal ?? code}).` + (findNode() === process.execPath ? " No Node.js 22.18 or newer was found, and some projects crash the editor's own: install Node.js, then restart the editor." : "");
 };
 
 /** A command that runs the CLI from any shell, with nothing installed: a script in the tools folder. */
@@ -56,7 +80,7 @@ export const setup = ({ cli, project, tools, env = {}, signal, progress }: Setup
     if (at) progress?.(Number(at[1]), Number(at[2])); else said = (said + d).slice(-2000);
   });
   child.on("error", fail);
-  child.on("close", (code) => { const text = Buffer.concat(out).toString().trimEnd(); done({ ok: code === 0, text: text || said || "the check ended (" + code + ")" }); });
+  child.on("close", (code, signal) => { const text = Buffer.concat(out).toString().trimEnd(); done({ ok: code === 0, text: text || said || ended("the check", code, signal) }); });
 });
 
 export type Preview = { kind: "frame"; name: string; width: number; height: number; image: Buffer } | { kind: "none" } | { kind: "error"; name?: string; message: string };
@@ -91,7 +115,7 @@ export class Client {
       exited?.();
     };
     this.child.on("error", (e) => gone(e.message));
-    this.child.on("exit", (code, signal) => gone("the preview process ended (" + (signal ?? code) + ")"));
+    this.child.on("exit", (code, signal) => gone(ended("the preview process", code, signal)));
   }
   private receive(h: Header, image: Buffer, log?: (line: string) => void) {
     if (h.kind === "log") return log?.(h.message);

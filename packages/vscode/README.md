@@ -10,6 +10,7 @@ Hover a React component's name and see it.
 
 - Chrome, Chromium, Edge or Brave on the machine with the project. `schaukasten.chrome` in the settings names another one.
 - A React project with its dependencies installed.
+- Best with Node.js 22.18 or newer, also from fnm, nvm, Volta, mise or asdf. Without one, VS Code's own runtime is used, which some projects' plugins crash.
 
 It also works in remote windows (SSH, containers). The browser is then needed on the remote side.
 
