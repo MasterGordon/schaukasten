@@ -40,4 +40,4 @@ A coding agent can write it: "Schaukasten: Copy Setup Prompt" in VS Code checks 
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). `packages/core/assets/refresh.js` is React's, by Meta, and the file icons of the site are seti-ui's, by Jesse Weed: both MIT, with their notices in the files.
