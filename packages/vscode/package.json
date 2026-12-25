@@ -1,5 +1,5 @@
 {
-  "name": "schaukasten-vscode",
+  "name": "schaukasten",
   "displayName": "Schaukasten",
   "description": "See a React component when you hover its name.",
   "version": "0.1.1",
