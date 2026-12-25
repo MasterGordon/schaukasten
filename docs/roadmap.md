@@ -42,7 +42,8 @@ Done when: BounceImg bounces on a click and a dialog can be opened and closed.
 ## 5. Publish
 
 - [x] License (MIT), icon, marketplace README, changelog
-- [ ] Publisher name in `packages/vscode/package.json`; pictures in its README
+- [x] Publisher name in `packages/vscode/package.json`
+- [ ] Pictures in its README
 - [x] Say plainly what runs and what is downloaded: the project's code, TypeScript, Vite
 - [ ] Pre-release (0.1), published by hand, then fix what comes back
 - [ ] 1.0 on the Marketplace and Open VSX

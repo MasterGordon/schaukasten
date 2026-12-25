@@ -130,7 +130,7 @@ export const launch = async (project: string, scratch: string, vsix: string, set
     return { text: hover.innerText.replaceAll(String.fromCharCode(160), " "), image: { width: Math.round(box.width), height: Math.round(box.height), colors } };
   });
 
-  const log = () => globSync("logs/*/window*/exthost/schaukasten*/*.log", { cwd: user }).map((f) => readFileSync(join(user, f), "utf8")).join("");
+  const log = () => globSync("logs/*/window*/exthost/*.schaukasten-vscode/*.log", { cwd: user }).map((f) => readFileSync(join(user, f), "utf8")).join("");
 
   return {
     run, send, key, sleep, until,

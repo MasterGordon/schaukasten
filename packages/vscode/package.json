@@ -10,7 +10,7 @@
     "directory": "packages/vscode"
   },
   "icon": "icon.png",
-  "publisher": "schaukasten",
+  "publisher": "MasterGordon",
   "private": true,
   "type": "module",
   "engines": {
