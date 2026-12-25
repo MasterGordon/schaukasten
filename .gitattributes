@@ -1,0 +1,2 @@
+# The same on Windows: a test compares a file that is written, and the package is built from these.
+* text=auto eol=lf

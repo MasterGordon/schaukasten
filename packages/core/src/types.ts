@@ -24,6 +24,9 @@ let SymbolFlags: typeof Sync.SymbolFlags, TypeFlags: typeof Sync.TypeFlags, API:
 /** The project's own TypeScript 7, or one that was fetched: neither is shipped. */
 export const useTypeScript = (sync: typeof Sync) => { ({ SymbolFlags, TypeFlags, API } = sync); };
 
+/** A path as the checker knows it: on Windows with a small drive letter, or it does not see that a file came. */
+const known = (p: string) => p.replace(/^[A-Z]:/, (d) => d.toLowerCase());
+
 export class Types {
   api: any;
   snapshot: any;
@@ -35,9 +38,9 @@ export class Types {
   private around: string[] = [];
   private given = new Set<string>();
   constructor(root: string, config: string) {
-    this.root = root;
-    this.config = config;
-    this.api = new (API as any)({ cwd: root });
+    this.root = known(root);
+    this.config = known(config);
+    this.api = new (API as any)({ cwd: this.root });
     this.snapshot = this.api.createSnapshot({ openProjects: [this.config] });
   }
   get project() {
@@ -45,10 +48,10 @@ export class Types {
   }
   /** Files that changed, came or went, and the text of those not saved. */
   changed(what: Change) {
-    const { unsaved, ...fileNotifications } = what;
+    const { unsaved, ...lists } = what, fileNotifications = Object.fromEntries(Object.entries(lists).map(([how, of]) => [how, of?.map(known)]));
     // It keeps the text it was once given, also when it is no longer given: from then on what the file says.
     for (const f of Object.keys(unsaved)) this.given.add(f);
-    const files = Object.fromEntries([...this.given].flatMap((f) => { try { return [[f, unsaved[f] ?? readFileSync(f, "utf8")]]; } catch { return []; } }));
+    const files = Object.fromEntries([...this.given].flatMap((f) => { try { return [[known(f), unsaved[f] ?? readFileSync(f, "utf8")]]; } catch { return []; } }));
     const next = this.snapshot.update({ /* Opened again: else it does not see that files came. */ openProjects: [this.config], fileNotifications, fileSystem: { kind: "layer", files } });
     this.snapshot.dispose();
     this.snapshot = next;
@@ -56,7 +59,7 @@ export class Types {
   /** The components a file exports, by export name. */
   components(file: string): Component[] | undefined {
     const { checker } = this.project;
-    const module = checker.getSymbolOfSourceFile(file);
+    const module = checker.getSymbolOfSourceFile(known(file));
     if (!module) return;
     const found: Component[] = [];
     for (const symbol of checker.getExportsOfModule(module)) {
