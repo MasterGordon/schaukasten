@@ -1,6 +1,7 @@
 # Propsicle
 
 Hover a React component's name in VS Code and see it, rendered by the project's own Vite.
+[Install it from the Marketplace](https://marketplace.visualstudio.com/items?itemName=MasterGordon.propsicle).
 
 ![A button and its variants in the hover](docs/pictures/hover.png)
 
