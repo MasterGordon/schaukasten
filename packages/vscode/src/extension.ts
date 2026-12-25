@@ -70,7 +70,7 @@ export const activate = (context: vscode.ExtensionContext) => {
     }),
     vscode.commands.registerCommand("schaukasten.prompt", copyPrompt),
     vscode.commands.registerCommand("schaukasten.log", () => log.show()),
-    vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration("schaukasten")) { stop(); opened(vscode.window.activeTextEditor); } }),
+    vscode.workspace.onDidChangeConfiguration((e) => { if (["chrome", "sampleDataModel"].some((s) => e.affectsConfiguration("schaukasten." + s))) { stop(); opened(vscode.window.activeTextEditor); } }),
     vscode.window.onDidChangeActiveTextEditor(opened),
     vscode.languages.registerHoverProvider(LANGUAGES, {
       async provideHover(document, position) {

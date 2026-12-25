@@ -233,7 +233,16 @@ describe.skipIf(!findCode() || !existsSync(VSIX))("in VS Code", { timeout: 60_00
       await write("[data-prop=size]", "");
       await write("#width", "390");
       await code.until("a phone's width", 5000, async () => (await sizes())[0] === 390);
-      await write("#width", "");
+      // The project's own replace them, and one that is gone is not kept.
+      const offered = () => code.inside("controls", () => [...document.querySelectorAll<HTMLOptionElement>("#width option")].map((o) => o.text + o.value).join());
+      expect(await offered()).toBe("Panel's,Phone390,Tablet768,Desktop1280");
+      put(".vscode/settings.json", '{ "schaukasten.widths": { "Small": 500, "Wrong": "x" } }');
+      await code.until("the project's widths", 5000, async () => (await offered()) === "Panel's,Small500");
+      await code.until("the panel's width", 5000, async () => (await sizes())[0] !== 390);
+      await write("#width", "500");
+      await code.until("the project's width", 5000, async () => (await sizes())[0] === 500);
+      put(".vscode/settings.json", "{}");
+      await code.until("the defaults", 5000, async () => (await offered()) === "Panel's,Phone390,Tablet768,Desktop1280");
       await write("[data-prop=label]", "");
       await says("a1b2c3 Title Note Tag 1+Tag 2+Tag 3 0 0 old");
     });

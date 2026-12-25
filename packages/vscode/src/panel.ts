@@ -20,7 +20,7 @@ iframe { position: absolute; border: 0; width: 100%; height: 100%; transform-ori
 [hidden] { display: none !important; }
 </style></head><body>
 <header><b id="name">Move the cursor to a component</b><span id="controls" style="display:contents"></span>
-<label>Width <select id="width"><option value="">Panel's</option><option value="390">Phone</option><option value="768">Tablet</option><option value="1280">Desktop</option></select></label>
+<label>Width <select id="width"><option value="">Panel's</option></select></label>
 <label>Theme <select id="theme"><option value="">Project's</option><option value="light">Light</option><option value="dark">Dark</option></select></label></header>
 <p id="why" hidden><span></span> <a href="#" id="prompt">Copy a setup prompt for your coding agent</a></p>
 <main id="room"><iframe id="frame" hidden></iframe></main>
@@ -83,7 +83,12 @@ const controls = (of) => {
     return label;
   }));
 };
-$("width").value = state.width;
+const widths = (of) => {
+  $("width").replaceChildren(new Option("Panel's", ""), ...of.map(([name, px]) => new Option(name, px)));
+  $("width").value = state.width;
+  // One that is no longer there.
+  if ($("width").selectedIndex < 0) { $("width").value = state.width = ""; editor.setState(state); fit(); }
+};
 $("width").onchange = () => { state.width = $("width").value; editor.setState(state); fit(); };
 $("theme").value = state.theme;
 $("theme").onchange = () => { state.theme = $("theme").value; change(); };
@@ -103,6 +108,7 @@ addEventListener("message", ({ source, data }) => {
     if (data.controls && now !== drawn) { drawn = now; controls(data.controls); }
     return why({ ok: undefined, error: data.message, broke: data.message, unloaded: data.message, empty: "It renders nothing that can be seen.", skip: "This is not a component." }[data.status], data.status === "error");
   }
+  if (data.widths) return widths(data.widths);
   const saved = unsaved && data.unsaved === false, before = got, asked = sent;
   unsaved = data.unsaved ?? unsaved;
   if (unsaved) $("why").hidden = true;
@@ -121,13 +127,19 @@ editor.postMessage("ready");
 
 export const createPanel = (clientOf: (file: string) => Client | undefined, follows: (d: vscode.TextDocument) => boolean, edits: () => Record<string, string>, copyPrompt: (file?: string) => void) => {
   let view: vscode.WebviewPanel | undefined, client: Client | undefined, file: string | undefined, fine = false, later: NodeJS.Timeout | undefined;
+  // Read by hand: VS Code adds the defaults to an object that is set, and they could not be left out.
+  const widths = () => {
+    const set = vscode.workspace.getConfiguration("schaukasten", file ? vscode.Uri.file(file) : undefined).inspect<Record<string, unknown>>("widths");
+    const of = Object.entries(set?.workspaceFolderValue ?? set?.workspaceValue ?? set?.globalValue ?? set?.defaultValue ?? {});
+    view?.webview.postMessage({ widths: of.filter(([, px]) => typeof px === "number" && px >= 1) });
+  };
   const ask = (editor = vscode.window.activeTextEditor ?? vscode.window.visibleTextEditors.find((e) => e.document.fileName === file)) => {
     if (!view?.visible || !editor || !follows(editor.document)) return;
     const { document, selection: { active } } = editor, next = clientOf(document.fileName);
     if (!next) return;
     if (client !== next) client?.panel();
     client = next;
-    file = document.fileName;
+    if (file !== document.fileName) { file = document.fileName; widths(); }
     client.panel({ path: file, line: active.line, column: active.character, edits: edits() });
   };
   const soon = () => { clearTimeout(later); later = setTimeout(ask, 120); };
@@ -136,12 +148,13 @@ export const createPanel = (clientOf: (file: string) => Client | undefined, foll
     vscode.window.onDidChangeTextEditorSelection((e) => { if (e.textEditor === vscode.window.activeTextEditor) soon(); }),
     vscode.workspace.onDidChangeTextDocument((e) => { if (e.document !== vscode.window.activeTextEditor?.document) return; if (e.document.isDirty && follows(e.document)) view?.webview.postMessage({ unsaved: true }); soon(); }),
     vscode.workspace.onDidSaveTextDocument(soon),
+    vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration("schaukasten.widths")) widths(); }),
   ];
   return {
     open: () => {
       if (view) return view.reveal(undefined, true);
       view = vscode.window.createWebviewPanel("schaukasten", "Preview", { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true, localResourceRoots: [] });
-      view.webview.onDidReceiveMessage((m) => { if (m === "ready") ask(); else if (m === "unloaded") client?.unloaded(); else if (m === "prompt") copyPrompt(file); });
+      view.webview.onDidReceiveMessage((m) => { if (m === "ready") { widths(); ask(); } else if (m === "unloaded") client?.unloaded(); else if (m === "prompt") copyPrompt(file); });
       view.onDidDispose(() => { client?.panel(); view = client = undefined; });
       view.webview.html = html(randomBytes(16).toString("hex"));
     },

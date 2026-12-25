@@ -86,6 +86,20 @@
           "scope": "machine-overridable",
           "description": "The Chrome, Chromium, Edge or Brave that renders previews. Empty: the first one found."
         },
+        "schaukasten.widths": {
+          "type": "object",
+          "default": {
+            "Phone": 390,
+            "Tablet": 768,
+            "Desktop": 1280
+          },
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 1
+          },
+          "scope": "resource",
+          "markdownDescription": "The widths the side panel offers, by name, in pixels. What you set replaces the defaults."
+        },
         "schaukasten.sampleDataModel": {
           "type": "boolean",
           "default": false,

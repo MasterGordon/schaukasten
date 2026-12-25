@@ -17,6 +17,14 @@ It also works in remote windows (SSH, containers). The browser is then needed on
 
 Run "Schaukasten: Copy Setup Prompt" and paste the result into your coding agent. It checks your components, says which do not render and why, and tells the agent how to fix that in a `.schaukasten` folder, without touching your code.
 
+## Widths of your own
+
+The side panel offers the widths of a phone, a tablet and a desktop. `schaukasten.widths` replaces them, for a single project in its `.vscode/settings.json`:
+
+```json
+"schaukasten.widths": { "Phone": 390, "Tablet": 820, "Wide": 1536 }
+```
+
 ## More believable sample data
 
 By default a title is "Title" and tags are "Tag 1", "Tag 2". With `schaukasten.sampleDataModel` turned on, a small language model on your machine writes texts and amounts that fit the component. It is asked once per component and its answers are kept; "Schaukasten: Restart Previews" asks again. A hover that comes before the answer shows the plain samples, the side panel updates by itself.
