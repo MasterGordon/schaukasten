@@ -6,7 +6,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/MasterGordon/schaukasten.git",
+    "url": "https://github.com/MasterGordon/propsicle.git",
     "directory": "packages/vscode"
   },
   "icon": "icon.png",
