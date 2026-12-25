@@ -17,7 +17,7 @@ Sample props come from the component's TypeScript types, so there are no stories
 | --- | --- |
 | `packages/core` | The previews: serving a project, sampling props from its types, rendering in Chrome. `sidecar` is the process an editor starts, `protocol` how it talks, `client` a small client for Node. No editor in it. |
 | `packages/cli` | `propsicle check` renders every component and says what fails, by cause. `propsicle init` prints the same as a prompt for a coding agent. |
-| `packages/site` | [schaukasten.gordon.business](https://schaukasten.gordon.business), with small imitations of VS Code to try it in. `deploy.sh` puts it there. |
+| `packages/site` | [propsicle.gordon.business](https://propsicle.gordon.business), with small imitations of VS Code to try it in. `deploy.sh` puts it there. |
 | `packages/vscode` | The VS Code extension: starts the sidecar, puts its pictures in the hover, and shows the component at the cursor live in a side panel. |
 
 ## Work on it
