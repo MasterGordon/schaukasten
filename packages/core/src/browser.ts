@@ -4,10 +4,10 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 const env = process.env;
-/** Chrome, or what is built from it, where it installs itself. SCHAUKASTEN_CHROME names another. */
+/** Chrome, or what is built from it, where it installs itself. PROPSICLE_CHROME names another. */
 export const findChrome = () =>
   [
-    env.SCHAUKASTEN_CHROME,
+    env.PROPSICLE_CHROME,
     ...(process.platform === "darwin"
       ? ["Google Chrome", "Chromium", "Microsoft Edge", "Brave Browser"].map((n) => `/Applications/${n}.app/Contents/MacOS/${n}`)
       : process.platform === "win32"
@@ -30,7 +30,7 @@ export class Browser {
 
   constructor(profile: string) {
     const binary = findChrome();
-    if (!binary) { this.gone = new Error("no Chrome, Chromium, Edge or Brave found: install one, or say where it is (schaukasten.chrome in the settings, SCHAUKASTEN_CHROME for the command)"); return; }
+    if (!binary) { this.gone = new Error("no Chrome, Chromium, Edge or Brave found: install one, or say where it is (propsicle.chrome in the settings, PROPSICLE_CHROME for the command)"); return; }
     const child = this.child = spawn(binary, [
       "--headless", "--remote-debugging-pipe", "--no-first-run", "--no-proxy-server", "--password-store=basic",
       "--use-mock-keychain", "--hide-scrollbars", "--mute-audio", "--disable-gpu-vsync", "--disable-frame-rate-limit",
@@ -91,7 +91,7 @@ export class Browser {
     this.pages.set(sessionId, page);
     await Promise.all([
       page.send("Page.enable"), page.send("Runtime.enable"), page.send("Network.enable"),
-      page.send("Runtime.addBinding", { name: "__schaukastenReady" }),
+      page.send("Runtime.addBinding", { name: "__propsicleReady" }),
       page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }),
       page.send("Emulation.setFocusEmulationEnabled", { enabled: true }),
     ]);

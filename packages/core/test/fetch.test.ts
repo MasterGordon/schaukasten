@@ -9,7 +9,7 @@ test("the list of what is fetched is the lockfile's (else: pnpm fetched)", () =>
   expect(readFileSync(join(import.meta.dirname, "../src/fetched.ts"), "utf8")).toBe(generate());
 });
 test("a package that is not what was locked is not kept", async () => {
-  const tools = mkdtempSync(join(tmpdir(), "schaukasten-test-"));
+  const tools = mkdtempSync(join(tmpdir(), "propsicle-test-"));
   onTestFinished(() => rmSync(tools, { recursive: true, force: true }));
   globalThis.fetch = async () => new Response("something else");
   await expect(fetched("Vite", [["vite", "1.0.0", "sha512-AAAA"]], tools)).rejects.toThrow("vite does not match its checksum");

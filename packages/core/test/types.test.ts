@@ -8,7 +8,7 @@ import { Types, useTypeScript } from "../src/types.ts";
 
 test("a file that comes, changes without being saved and goes, by paths as Vite writes them", () => {
   useTypeScript(sync);
-  const dir = slash(realpathSync.native(mkdtempSync(at(tmpdir(), "schaukasten-types-")))), file = join(dir, "src/New.tsx");
+  const dir = slash(realpathSync.native(mkdtempSync(at(tmpdir(), "propsicle-types-")))), file = join(dir, "src/New.tsx");
   const write = (f: string, text: string) => writeFileSync(join(dir, f), text);
   mkdirSync(join(dir, "src"));
   write("tsconfig.json", '{ "compilerOptions": { "jsx": "preserve" }, "include": ["src"] }');

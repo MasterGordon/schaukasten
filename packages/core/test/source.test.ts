@@ -5,7 +5,7 @@ import { expect, onTestFinished, test } from "vitest";
 import { exportsOf, find } from "../src/source.ts";
 
 const project = (files: Record<string, string>) => {
-  const dir = mkdtempSync(join(tmpdir(), "schaukasten-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "propsicle-test-"));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   for (const [f, text] of Object.entries(files)) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); }
   return (f: string) => join(dir, f);

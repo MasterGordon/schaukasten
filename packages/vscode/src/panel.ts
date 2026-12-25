@@ -1,7 +1,7 @@
 // The side panel: the component at the cursor, live. The page inside is the sidecar's; this one has the controls.
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
-import type { Client, Panel } from "@schaukasten/core/client";
+import type { Client, Panel } from "@propsicle/core/client";
 
 const html = (nonce: string) => `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; frame-src http://127.0.0.1:* http://localhost:* https:">
@@ -129,7 +129,7 @@ export const createPanel = (clientOf: (file: string) => Client | undefined, foll
   let view: vscode.WebviewPanel | undefined, client: Client | undefined, file: string | undefined, fine = false, later: NodeJS.Timeout | undefined;
   // Read by hand: VS Code adds the defaults to an object that is set, and they could not be left out.
   const widths = () => {
-    const set = vscode.workspace.getConfiguration("schaukasten", file ? vscode.Uri.file(file) : undefined).inspect<Record<string, unknown>>("widths");
+    const set = vscode.workspace.getConfiguration("propsicle", file ? vscode.Uri.file(file) : undefined).inspect<Record<string, unknown>>("widths");
     const of = Object.entries(set?.workspaceFolderValue ?? set?.workspaceValue ?? set?.globalValue ?? set?.defaultValue ?? {});
     view?.webview.postMessage({ widths: of.filter(([, px]) => typeof px === "number" && px >= 1) });
   };
@@ -148,12 +148,12 @@ export const createPanel = (clientOf: (file: string) => Client | undefined, foll
     vscode.window.onDidChangeTextEditorSelection((e) => { if (e.textEditor === vscode.window.activeTextEditor) soon(); }),
     vscode.workspace.onDidChangeTextDocument((e) => { if (e.document !== vscode.window.activeTextEditor?.document) return; if (e.document.isDirty && follows(e.document)) view?.webview.postMessage({ unsaved: true }); soon(); }),
     vscode.workspace.onDidSaveTextDocument(soon),
-    vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration("schaukasten.widths")) widths(); }),
+    vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration("propsicle.widths")) widths(); }),
   ];
   return {
     open: () => {
       if (view) return view.reveal(undefined, true);
-      view = vscode.window.createWebviewPanel("schaukasten", "Preview", { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true, localResourceRoots: [] });
+      view = vscode.window.createWebviewPanel("propsicle", "Preview", { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true, localResourceRoots: [] });
       view.webview.onDidReceiveMessage((m) => { if (m === "ready") { widths(); ask(); } else if (m === "unloaded") client?.unloaded(); else if (m === "prompt") copyPrompt(file); });
       view.onDidDispose(() => { client?.panel(); view = client = undefined; });
       view.webview.html = html(randomBytes(16).toString("hex"));

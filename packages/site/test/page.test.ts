@@ -6,7 +6,7 @@ import { build, preview, type PreviewServer } from "vite";
 import { Browser, findChrome, type Page } from "../../core/src/browser.ts";
 
 const root = join(import.meta.dirname, "..");
-const scratch = mkdtempSync(join(tmpdir(), "schaukasten-site-"));
+const scratch = mkdtempSync(join(tmpdir(), "propsicle-site-"));
 let server: PreviewServer, browser: Browser, page: Page;
 const run = <T>(fn: (arg: any) => T, arg?: unknown): Promise<Awaited<T>> => page.call(`(${fn})`, arg ?? null);
 const until = (what: string, fn: (arg: any) => unknown, arg?: unknown) => expect.poll(() => run(fn, arg), { timeout: 10_000, message: what }).toBeTruthy();

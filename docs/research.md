@@ -38,8 +38,8 @@ TypeScript 7's API for extensions can open a connection to the language server t
 
 ## Setup by an agent
 
-The prompt of `schaukasten init` was given to fresh Claude Sonnet agents on copies of seven projects (2026-12-24). None of
-them changed a file outside `.schaukasten`. What they had to work around in the tool, and what is fixed since: pictures
+The prompt of `propsicle init` was given to fresh Claude Sonnet agents on copies of seven projects (2026-12-24). None of
+them changed a file outside `.propsicle`. What they had to work around in the tool, and what is fixed since: pictures
 taken mid-fade, crops as large as a toaster's empty layer, one component's storage or theme reaching the next, blank
 pictures counted as rendered, errors hidden on React 18.
 
@@ -55,7 +55,7 @@ types on Windows, and everything on macOS, are untested until the workflow in `.
 
 - pnpm 12: settings live in `pnpm-workspace.yaml`; install scripts run only for packages in `allowBuilds`; new
   versions wait a day by default ([11.0 notes](https://pnpm.io/blog/releases/11.0)). Shared versions are in `catalog`.
-- Packages import each other's TypeScript source through an export condition, `schaukasten-source`, set in
+- Packages import each other's TypeScript source through an export condition, `propsicle-source`, set in
   `customConditions`: no build before type-checking ([comparison](https://colinhacks.com/essays/live-types-typescript-monorepo)).
 - TypeScript 7 checks, tsdown bundles, Vitest tests. `erasableSyntaxOnly` keeps the sources runnable by Node as they are.
 

@@ -4,9 +4,9 @@ import { existsSync, globSync, mkdirSync, readFileSync, rmSync, writeFileSync } 
 import { dirname, join } from "node:path";
 
 const env = process.env;
-/** VS Code's program; SCHAUKASTEN_CODE names another. */
+/** VS Code's program; PROPSICLE_CODE names another. */
 export const findCode = () => [
-  env.SCHAUKASTEN_CODE, "/usr/share/code/code", "/Applications/Visual Studio Code.app/Contents/MacOS/Electron",
+  env.PROPSICLE_CODE, "/usr/share/code/code", "/Applications/Visual Studio Code.app/Contents/MacOS/Electron",
   join(env.LOCALAPPDATA ?? "", "Programs/Microsoft VS Code/Code.exe"), join(env.PROGRAMFILES ?? "", "Microsoft VS Code/Code.exe"),
 ].find((f) => f && existsSync(f));
 
@@ -130,7 +130,7 @@ export const launch = async (project: string, scratch: string, vsix: string, set
     return { text: hover.innerText.replaceAll(String.fromCharCode(160), " "), image: { width: Math.round(box.width), height: Math.round(box.height), colors } };
   });
 
-  const log = () => globSync("logs/*/window*/exthost/*.schaukasten/*.log", { cwd: user }).map((f) => readFileSync(join(user, f), "utf8")).join("");
+  const log = () => globSync("logs/*/window*/exthost/*.propsicle/*.log", { cwd: user }).map((f) => readFileSync(join(user, f), "utf8")).join("");
 
   return {
     run, send, key, sleep, until,
@@ -168,7 +168,7 @@ export const launch = async (project: string, scratch: string, vsix: string, set
         }
         last = got;
         return got && wanted(got) ? { ...got, ms: Math.round(performance.now() - began) } : undefined;
-      }).catch(async (e) => { if (env.SCHAUKASTEN_SHOT) writeFileSync(env.SCHAUKASTEN_SHOT, Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); throw new Error(e.message + "; it shows " + JSON.stringify(last)?.slice(0, 500)); });
+      }).catch(async (e) => { if (env.PROPSICLE_SHOT) writeFileSync(env.PROPSICLE_SHOT, Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); throw new Error(e.message + "; it shows " + JSON.stringify(last)?.slice(0, 500)); });
     },
     /** Selects a word and types over it. */
     replace: async (line: string, word: string, text: string) => {

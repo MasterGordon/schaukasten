@@ -13,7 +13,7 @@ import { attributes, FOLDER, globalStyles, loadConfig, viteOf, type Config } fro
 import { exportsOf, type Found, type Usage } from "./source.ts";
 import type { Component } from "./types.ts";
 
-const PRE = "/__schaukasten__/";
+const PRE = "/__propsicle__/";
 const VIEW = { width: 1100, height: 800 };
 const LIMIT = 12_000;
 const ASSETS = join(import.meta.dirname, "../assets");
@@ -30,7 +30,7 @@ const freePort = () => new Promise<number>((done, fail) => {
 
 /** What Vite bundled of the dependencies, kept from one process to the next in the folder for tools. */
 export const KEPT = "deps-";
-const SCRATCH = "schaukasten-";
+const SCRATCH = "propsicle-";
 /** What processes that crashed left behind. */
 const sweep = () => {
   for (const name of readdirSync(tmpdir())) {
@@ -193,7 +193,7 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
   }
   private plugin(live: boolean) {
     return {
-      name: "schaukasten", enforce: "pre",
+      name: "propsicle", enforce: "pre",
       resolveId: (id: string) => (id.startsWith(PRE) ? id.split("?")[0] : undefined),
       load: (id: string) => {
         const path = id.split("?")[0]!;
@@ -201,7 +201,7 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
         // React's own, for the panel alone: before React DOM, which looks for it when it starts.
         if (path === PRE + "refresh.js") return 'const exports = {}, process = { env: { NODE_ENV: "development" } };\n' + readFileSync(join(ASSETS, "refresh.js"), "utf8")
           + '\nexports.injectIntoGlobalHook(window);\nwindow.__refresh = exports.performReactRefresh;\nwindow.__family = (file, hooks, types) => { for (const [name, type] of Object.entries(types)) if (exports.isLikelyComponentType(type)) { exports.register(type, file + " " + name); exports.setSignature(type, hooks); } };';
-        const tail = /[?&]schaukasten=(\d+)/.exec(id)?.[1];
+        const tail = /[?&]propsicle=(\d+)/.exec(id)?.[1];
         if (tail) return this.sourceOf(slash(path)) + this.tails[Number(tail)];
         return this.modules.get(path) ?? (id.includes("?raw") ? undefined : this.overlays.get(slash(path)));
       },
@@ -311,7 +311,7 @@ window.__globals = ${JSON.stringify(this.globals.map((g) => [g.what, g.url]))};
     let n = this.tails.indexOf(tail);
     if (n < 0) n = this.tails.push(tail) - 1;
     const url = PRE + "u" + n + "-" + createHash("sha256").update(from).digest("hex").slice(0, 8) + ".js";
-    this.modules.set(url, "export { __usage } from " + JSON.stringify(from + "?schaukasten=" + n) + ";");
+    this.modules.set(url, "export { __usage } from " + JSON.stringify(from + "?propsicle=" + n) + ";");
     return this.stamped(url);
   }
   /** What a page is asked to show. */

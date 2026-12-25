@@ -34,7 +34,7 @@ export const project = (files: Files) => {
 };
 
 export type Ask = Pick<Found, "file" | "name" | "usage"> & { from?: string; picked?: Record<string, unknown> };
-export const WRAPPER = ".schaukasten/wrapper.tsx";
+export const WRAPPER = ".propsicle/wrapper.tsx";
 /** The elements of a preview: a usage as it is written, or one for each variant. */
 export const elements = (files: Files, ask: Ask): { all: VNode[]; css: string } => {
   const build = (f: Files) => { const p = project(f), wrap = f[WRAPPER] === undefined ? undefined : p.load(WRAPPER).default; return { p, wrap: (el: VNode) => (wrap ? h(wrap, null, el) : el) }; };

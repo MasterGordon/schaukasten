@@ -1,27 +1,27 @@
 {
-  "name": "@schaukasten/core",
+  "name": "@propsicle/core",
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
   "type": "module",
   "exports": {
     ".": {
-      "schaukasten-source": "./src/index.ts",
+      "propsicle-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
     "./client": {
-      "schaukasten-source": "./src/client.ts",
+      "propsicle-source": "./src/client.ts",
       "types": "./dist/client.d.ts",
       "default": "./dist/client.js"
     },
     "./protocol": {
-      "schaukasten-source": "./src/protocol.ts",
+      "propsicle-source": "./src/protocol.ts",
       "types": "./dist/protocol.d.ts",
       "default": "./dist/protocol.js"
     },
     "./sidecar": {
-      "schaukasten-source": "./src/sidecar.ts",
+      "propsicle-source": "./src/sidecar.ts",
       "types": "./dist/sidecar.d.ts",
       "default": "./dist/sidecar.js"
     }

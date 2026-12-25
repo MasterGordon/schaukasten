@@ -8,7 +8,7 @@ import type { Component, Recipe } from "../src/types.ts";
 
 const component = (props: Record<string, Recipe>): Component => ({ name: "Card", children: false, props: Object.entries(props).map(([name, recipe]) => ({ name, recipe, optional: false, type: "" })) });
 const str = (name: string): Recipe => ({ k: "str", name }), num = (name: string): Recipe => ({ k: "num", name });
-const folder = () => { const dir = mkdtempSync(join(tmpdir(), "schaukasten-test-")); onTestFinished(() => rmSync(dir, { recursive: true, force: true })); return dir; };
+const folder = () => { const dir = mkdtempSync(join(tmpdir(), "propsicle-test-")); onTestFinished(() => rmSync(dir, { recursive: true, force: true })); return dir; };
 
 test("the model is asked for texts and amounts, not for what code looks up", () => {
   const asked = askedFor(component({

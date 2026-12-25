@@ -118,7 +118,7 @@ export const Shop = createContext<Settings | null>(null);
 `,
   },
   setup: {
-    ".schaukasten/wrapper.tsx": `import { Shop } from "../shop";
+    ".propsicle/wrapper.tsx": `import { Shop } from "../shop";
 
 export default ({ children }) => (
   <Shop.Provider value={{ currency: "EUR" }}>

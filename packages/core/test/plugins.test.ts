@@ -5,7 +5,7 @@ import { expect, onTestFinished, test } from "vitest";
 import { unbuilt } from "../src/plugins.ts";
 
 test("an unbuilt workspace package is its source; relative imports are left alone", () => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "schaukasten-test-")));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "propsicle-test-")));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const put = (f: string, text = "") => { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); };
   put("common/package.json", '{ "name": "@x/common", "exports": { ".": "./dist/index.js", "./*": "./dist/index.js" } }');

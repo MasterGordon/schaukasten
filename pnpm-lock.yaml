@@ -223,7 +223,7 @@ importers:
 
   packages/cli:
     dependencies:
-      '@schaukasten/core':
+      '@propsicle/core':
         specifier: workspace:*
         version: link:../core
     devDependencies:
@@ -306,7 +306,7 @@ importers:
 
   packages/vscode:
     devDependencies:
-      '@schaukasten/core':
+      '@propsicle/core':
         specifier: workspace:*
         version: link:../core
       '@types/node':

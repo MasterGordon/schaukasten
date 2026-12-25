@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join } from "./path.ts";
 import { aliased, read, resolveFrom, upwards } from "./tsconfig.ts";
 
 export const paths = () => ({
-  name: "schaukasten-tsconfig-paths", enforce: "pre",
+  name: "propsicle-tsconfig-paths", enforce: "pre",
   resolveId(id: string, importer?: string) {
     if (!importer || /^[./\0]/.test(id) || importer.includes("node_modules") || !existsSync(importer.split("?")[0]!)) return;
     return aliased(importer.split("?")[0]!, id);
@@ -12,7 +12,7 @@ export const paths = () => ({
 });
 /** `export { T } from "./types"` of a type, without `type`: tsc and Babel's preset drop it, a transform of one file cannot know. */
 export const typeExports = () => ({
-  name: "schaukasten-type-exports", enforce: "pre",
+  name: "propsicle-type-exports", enforce: "pre",
   transform(code: string, id: string) {
     const file = id.split("?")[0]!;
     if (!/\.tsx?$/.test(file) || file.includes("node_modules") || !/^export\s*\{[^}]*\}\s*from/m.test(code)) return;
@@ -33,7 +33,7 @@ export const typeExports = () => ({
 const target = (e: any): string | undefined => typeof e === "string" ? e : e && (target(e.development) ?? target(e.import) ?? target(e.module) ?? target(e.browser) ?? target(e.default));
 /** A workspace's own package that is not built: its source instead of the dist its package.json names. */
 export const unbuilt = () => ({
-  name: "schaukasten-unbuilt", enforce: "pre",
+  name: "propsicle-unbuilt", enforce: "pre",
   resolveId(id: string, importer?: string) {
     const [, name, rest] = /^(?!\.)((?:@[\w.-]+\/)?[\w.-]+)(\/[^?]*)?(?:\?.*)?$/.exec(id) ?? [];
     if (!name || !importer || !isAbsolute(importer)) return;
@@ -67,7 +67,7 @@ export const nextShims = (dir: string, sources: string[]) => {
   const shims: Record<string, string> = { link: "link", image: "image", "legacy/image": "image", navigation: "navigation", router: "router", dynamic: "dynamic", head: "none", script: "none" };
   const font = 'const font = () => ({ className: "", variable: "", style: { fontFamily: "sans-serif" } });\nexport default font;\n';
   return {
-    name: "schaukasten-next", enforce: "pre",
+    name: "propsicle-next", enforce: "pre",
     resolveId(id: string) {
       const name = /^next\/(.+?)(\.js)?$/.exec(id)?.[1];
       if (!name) return;

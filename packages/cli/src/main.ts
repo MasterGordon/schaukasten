@@ -3,10 +3,10 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { check, setupPrompt } from "@schaukasten/core";
+import { check, setupPrompt } from "@propsicle/core";
 
-const USAGE = `schaukasten check [folder]   render every component of a React project and say what fails, by cause
-schaukasten init [folder]    the same, as a prompt for a coding agent that sets the previews up
+const USAGE = `propsicle check [folder]   render every component of a React project and say what fails, by cause
+propsicle init [folder]    the same, as a prompt for a coding agent that sets the previews up
 
   --only <regex>    only the files or components that match
   --sample <n>      at most n components, spread over the project
@@ -25,12 +25,12 @@ else {
   process.stdout.write = process.stderr.write = ((_: unknown, a: unknown, b: unknown) => { const done = typeof a === "function" ? a : b; if (typeof done === "function") done(); return true; }) as typeof write;
   process.on("unhandledRejection", () => {});
   const began = performance.now(), sample = Number(values.sample ?? 0);
-  const { env } = process, begun = ["config.ts", "setup.ts", "wrapper.tsx", "fixtures"].some((f) => existsSync(join(dir, ".schaukasten", f)));
+  const { env } = process, begun = ["config.ts", "setup.ts", "wrapper.tsx", "fixtures"].some((f) => existsSync(join(dir, ".propsicle", f)));
   const { ok, text, sampled } = await check({
-    dir, sample, only: values.only, tools: env.SCHAUKASTEN_TOOLS ?? join(env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "schaukasten"),
+    dir, sample, only: values.only, tools: env.PROPSICLE_TOOLS ?? join(env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "propsicle"),
     // For an editor, which shows it.
     ...(values.progress && { progress: (done: number, of: number) => complain(`${done}/${of}\n`) }),
     ...(values.verbose && { say: (...words: unknown[]) => complain((performance.now() - began).toFixed(0).padStart(6) + " " + words.join(" ") + "\n") }),
   });
-  leave(ok && command === "init" ? setupPrompt(text, { dir: resolve(dir), command: env.SCHAUKASTEN_COMMAND, sample: sampled ? sample : 0, begun }) : text, ok ? 0 : 1);
+  leave(ok && command === "init" ? setupPrompt(text, { dir: resolve(dir), command: env.PROPSICLE_COMMAND, sample: sampled ? sample : 0, begun }) : text, ok ? 0 : 1);
 }

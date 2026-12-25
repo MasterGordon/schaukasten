@@ -17,7 +17,7 @@ Done when: in minesweeper and each of the nine cloned repos, a hover shows a pre
 - [x] Ship the CLI in the extension, so that the prompt works without npm
 - [x] Command "Copy Setup Prompt": runs the check with progress, then copies the prompt
 - [x] A hover that fails for want of a provider offers that command
-- [x] Reload previews when `.schaukasten/` changes
+- [x] Reload previews when `.propsicle/` changes
 
 Done when: a fresh agent sets up a project from the copied prompt, with nothing else installed.
 

@@ -10,9 +10,9 @@ import { nextShims, paths, typeExports, unbuilt } from "./plugins.ts";
 import { aliased, read, resolveFrom, upwards } from "./tsconfig.ts";
 
 /** The folder in a project with what its previews need. */
-export const FOLDER = ".schaukasten";
+export const FOLDER = ".propsicle";
 
-/** .schaukasten/config.ts */
+/** .propsicle/config.ts */
 export type Config = {
   /** Globs of the files with components, from the package; everything by default. */
   include?: string[];
@@ -69,7 +69,7 @@ export const files = (dir: string, config: Config) => {
   const excluded = new Set(config.exclude ? globSync(config.exclude, { cwd: dir }).map(slash) : []);
   const entry = entryOf(dir);
   return [...new Set(all.map(slash))].filter((f) => /\.[jt]sx$/.test(f) && !excluded.has(f)
-    && !/(^|\/)(node_modules|__tests__|__mocks__|__stories__|tests?|e2e|cypress|playwright|\.schaukasten|\.storybook|scripts|dist)\//.test(f)
+    && !/(^|\/)(node_modules|__tests__|__mocks__|__stories__|tests?|e2e|cypress|playwright|\.propsicle|\.storybook|scripts|dist)\//.test(f)
     && !/\.(test|spec|stories|story|gen|d)\.[jt]sx$/.test(f) && join(dir, f) !== entry && existsSync(join(dir, f))).sort();
 };
 
@@ -114,7 +114,7 @@ export const viteOf = async (dir: string, config: Config, sources: string[], too
     try { vite = await viteFrom(dir); } catch {}
     const theirs = !!vite?.createServer;
     if (!theirs) vite = await viteFrom(import.meta.dirname).catch(async (e) => { if (!tools) throw e; return viteFrom(await fetched("Vite", VITE, tools, say)); });
-    kind = "no vite.config, so plain Vite " + vite.version + (theirs ? " of the workspace" : " that Schaukasten brings");
+    kind = "no vite.config, so plain Vite " + vite.version + (theirs ? " of the workspace" : " that Propsicle brings");
   }
   let own: any = {};
   let dropped: string[] = [];

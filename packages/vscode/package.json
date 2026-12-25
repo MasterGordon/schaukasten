@@ -1,6 +1,6 @@
 {
-  "name": "schaukasten",
-  "displayName": "Schaukasten",
+  "name": "propsicle",
+  "displayName": "Propsicle",
   "description": "See a React component when you hover its name.",
   "version": "0.1.1",
   "license": "MIT",
@@ -47,31 +47,31 @@
   "contributes": {
     "commands": [
       {
-        "command": "schaukasten.open",
+        "command": "propsicle.open",
         "title": "Open Preview to the Side",
-        "category": "Schaukasten",
+        "category": "Propsicle",
         "icon": "$(open-preview)"
       },
       {
-        "command": "schaukasten.prompt",
+        "command": "propsicle.prompt",
         "title": "Copy Setup Prompt",
-        "category": "Schaukasten"
+        "category": "Propsicle"
       },
       {
-        "command": "schaukasten.restart",
+        "command": "propsicle.restart",
         "title": "Restart Previews",
-        "category": "Schaukasten"
+        "category": "Propsicle"
       },
       {
-        "command": "schaukasten.log",
+        "command": "propsicle.log",
         "title": "Show Log",
-        "category": "Schaukasten"
+        "category": "Propsicle"
       }
     ],
     "menus": {
       "editor/title": [
         {
-          "command": "schaukasten.open",
+          "command": "propsicle.open",
           "when": "resourceLangId =~ /^(type|java)scriptreact$/",
           "group": "navigation"
         }
@@ -79,19 +79,19 @@
     },
     "configurationDefaults": {
       "workbench.editor.autoLockGroups": {
-        "mainThreadWebview-schaukasten": true
+        "mainThreadWebview-propsicle": true
       }
     },
     "configuration": {
-      "title": "Schaukasten",
+      "title": "Propsicle",
       "properties": {
-        "schaukasten.chrome": {
+        "propsicle.chrome": {
           "type": "string",
           "default": "",
           "scope": "machine-overridable",
           "description": "The Chrome, Chromium, Edge or Brave that renders previews. Empty: the first one found."
         },
-        "schaukasten.widths": {
+        "propsicle.widths": {
           "type": "object",
           "default": {
             "Phone": 390,
@@ -105,7 +105,7 @@
           "scope": "resource",
           "markdownDescription": "The widths the side panel offers, by name, in pixels. What you set replaces the defaults."
         },
-        "schaukasten.sampleDataModel": {
+        "propsicle.sampleDataModel": {
           "type": "boolean",
           "default": false,
           "scope": "machine-overridable",
@@ -118,10 +118,10 @@
     "build": "tsdown",
     "typecheck": "tsc",
     "test": "tsdown && pnpm run package && vitest run",
-    "package": "vsce package --pre-release --no-dependencies --out schaukasten.vsix"
+    "package": "vsce package --pre-release --no-dependencies --out propsicle.vsix"
   },
   "devDependencies": {
-    "@schaukasten/core": "workspace:*",
+    "@propsicle/core": "workspace:*",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/vscode": "^1.150.0",

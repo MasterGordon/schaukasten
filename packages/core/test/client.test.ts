@@ -7,7 +7,7 @@ import { nodesOf } from "../src/client.ts";
 const windows = process.platform === "win32", name = windows ? "node.exe" : "node";
 
 test("a Node that only a version manager knows, after those on the PATH", () => {
-  const home = mkdtempSync(join(tmpdir(), "schaukasten-home-"));
+  const home = mkdtempSync(join(tmpdir(), "propsicle-home-"));
   const put = (dir: string) => { const at = join(home, dir, name); mkdirSync(dirname(at), { recursive: true }); writeFileSync(at, ""); return at; };
   try {
     const own = put("own"), fnm = put(windows ? "fnm/aliases/default" : ".local/share/fnm/aliases/default/bin");

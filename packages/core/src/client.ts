@@ -6,12 +6,12 @@ import { delimiter, dirname, join } from "node:path";
 import { decoder, type Edits, type Header, type Panel, type Size } from "./protocol.ts";
 export type { Panel };
 
-/** The project a file is shown by: the nearest folder above it with a setup in .schaukasten, else its package. */
+/** The project a file is shown by: the nearest folder above it with a setup in .propsicle, else its package. */
 export const projectOf = (file: string) => {
   let own: string | undefined;
   for (let dir = dirname(file); dir !== dirname(dir); dir = dirname(dir)) {
     // One with nothing but the check's pictures sets nothing up.
-    if (["config.ts", "setup.ts", "wrapper.tsx", "fixtures"].some((f) => existsSync(join(dir, ".schaukasten", f)))) return dir;
+    if (["config.ts", "setup.ts", "wrapper.tsx", "fixtures"].some((f) => existsSync(join(dir, ".propsicle", f)))) return dir;
     if (existsSync(join(dir, "package.json"))) own ??= dir;
     if (existsSync(join(dir, ".git"))) break;
   }
@@ -42,7 +42,7 @@ export const findNode = () => {
   if (node) return node;
   return (node = nodesOf().find((f) => {
     const [major = 0, minor = 0] = (/^v(\d+)\.(\d+)/.exec(spawnSync(f, ["--version"], { encoding: "utf8", timeout: 3000, windowsHide: true }).stdout ?? "") ?? []).slice(1).map(Number);
-    // 22.18 is the first to load .schaukasten/config.ts as it is.
+    // 22.18 is the first to load .propsicle/config.ts as it is.
     return major > 22 || (major === 22 && minor >= 18);
   }) ?? process.execPath);
 };
@@ -56,8 +56,8 @@ const ended = (what: string, code: number | null, signal: NodeJS.Signals | null)
 const launcher = (cli: string, tools: string, env: Record<string, string>) => {
   mkdirSync(tools, { recursive: true });
   // Version managers put a link on the PATH that is gone with the shell.
-  const run = realpathSync(findNode()), all = { ELECTRON_RUN_AS_NODE: "1", SCHAUKASTEN_TOOLS: tools, ...env };
-  const windows = process.platform === "win32", at = join(tools, windows ? "schaukasten.cmd" : "schaukasten");
+  const run = realpathSync(findNode()), all = { ELECTRON_RUN_AS_NODE: "1", PROPSICLE_TOOLS: tools, ...env };
+  const windows = process.platform === "win32", at = join(tools, windows ? "propsicle.cmd" : "propsicle");
   const quoted = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'";
   writeFileSync(at, windows
     ? ["@echo off", "setlocal", "chcp 65001 >nul", ...Object.entries(all).map(([k, v]) => `set "${k}=${v.replaceAll("%", "%%")}"`), `"${run.replaceAll("%", "%%")}" "${cli.replaceAll("%", "%%")}" %*`, ""].join("\r\n")
@@ -70,7 +70,7 @@ export type Setup = { /** dist/cli.js */ cli: string; project: string; tools: st
 export const setup = ({ cli, project, tools, env = {}, signal, progress }: Setup) => new Promise<{ ok: boolean; text: string }>((done, fail) => {
   const command = launcher(cli, tools, env);
   const child = spawn(findNode(), [cli, "init", project, "--sample", "150", "--progress"], {
-    stdio: ["ignore", "pipe", "pipe"], windowsHide: true, signal, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", SCHAUKASTEN_TOOLS: tools, SCHAUKASTEN_COMMAND: command, ...env },
+    stdio: ["ignore", "pipe", "pipe"], windowsHide: true, signal, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", PROPSICLE_TOOLS: tools, PROPSICLE_COMMAND: command, ...env },
   });
   const out: Buffer[] = [];
   let said = "";

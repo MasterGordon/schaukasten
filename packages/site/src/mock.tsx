@@ -73,7 +73,7 @@ const Side = ({ files, of }: { files: Files; of?: { file: string; name: string }
   );
 };
 
-const PROMPT = ["> Set up component previews for the React project in ~/shop …", "Read the check: 0 of 1 components render. Price needs a Shop around it.", "Wrote .schaukasten/wrapper.tsx", "Checked again: 1 of 1 components render."];
+const PROMPT = ["> Set up component previews for the React project in ~/shop …", "Read the check: 0 of 1 components render. Price needs a Shop around it.", "Wrote .propsicle/wrapper.tsx", "Checked again: 1 of 1 components render."];
 
 export const Mock = ({ files: first, open: opened, tries, side, auto, setup }: Example) => {
   const [files, setFiles] = useState(first), [open, setOpen] = useState(opened), [caret, setCaret] = useState(0);

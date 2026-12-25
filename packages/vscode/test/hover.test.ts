@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { findCode, launch, type Code } from "./code.ts";
 
 const require = createRequire(import.meta.url);
-const VSIX = join(import.meta.dirname, "../schaukasten.vsix");
+const VSIX = join(import.meta.dirname, "../propsicle.vsix");
 const FILES = {
   "package.json": '{ "name": "fixture", "type": "module" }',
   "tsconfig.json": '{ "compilerOptions": { "jsx": "react-jsx", "module": "esnext", "moduleResolution": "bundler", "strict": true, "types": [], "paths": { "@/*": ["./src/*"] } }, "include": ["src"] }',
@@ -69,7 +69,7 @@ describe.skipIf(!findCode() || !existsSync(VSIX))("in VS Code", { timeout: 60_00
   let code: Code, dir: string;
   const put = (f: string, text: string) => { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); };
   beforeAll(async () => {
-    const scratch = realpathSync(mkdtempSync(join(tmpdir(), "schaukasten-code-")));
+    const scratch = realpathSync(mkdtempSync(join(tmpdir(), "propsicle-code-")));
     dir = join(scratch, "project");
     for (const [f, text] of Object.entries(FILES)) put(f, text);
     mkdirSync(join(dir, "node_modules/@types"), { recursive: true });
@@ -77,7 +77,7 @@ describe.skipIf(!findCode() || !existsSync(VSIX))("in VS Code", { timeout: 60_00
     code = await launch(dir, scratch, VSIX);
   }, 90_000);
   afterAll(async () => {
-    if (process.env.SCHAUKASTEN_LOG) console.log(code?.log());
+    if (process.env.PROPSICLE_LOG) console.log(code?.log());
     await code?.close();
   });
 
@@ -124,13 +124,13 @@ describe.skipIf(!findCode() || !existsSync(VSIX))("in VS Code", { timeout: 60_00
     await code.hover("const Broken", "Broken", (h) => h.text.includes("No preview: no such luck"));
   });
   test("restarting", async () => {
-    await code.command("Schaukasten: Restart Previews");
+    await code.command("Propsicle: Restart Previews");
     await code.open("src/Plain.jsx");
     expect(has(await code.hover("function Plain", "Plain"), "#0f0")).toBe(true);
     expect(code.log().match(/ ready$/gm)).toHaveLength(2);
   });
   test("a setup that comes, changes and gets a fixture", async () => {
-    const wrapper = (color: string) => put(".schaukasten/wrapper.tsx", `import { Theme } from "../src/theme";\nexport default ({ children }) => <Theme value="${color}">{children}</Theme>;\n`);
+    const wrapper = (color: string) => put(".propsicle/wrapper.tsx", `import { Theme } from "../src/theme";\nexport default ({ children }) => <Theme value="${color}">{children}</Theme>;\n`);
     const hover = (color: string) => code.hover("const Themed", "Themed", (h) => has(h, color));
     await code.open("src/Themed.tsx");
     await code.hover("const Themed", "Themed", (h) => h.text.includes("No preview: no theme") && h.text.includes("Copy a setup prompt"));
@@ -140,14 +140,14 @@ describe.skipIf(!findCode() || !existsSync(VSIX))("in VS Code", { timeout: 60_00
     wrapper("red");
     await code.sleep(1000);
     await hover("#f00");
-    put(".schaukasten/fixtures/src/Themed.tsx", 'export const Themed = () => <div style={{ width: 120, height: 60, background: "lime" }} />;\n');
+    put(".propsicle/fixtures/src/Themed.tsx", 'export const Themed = () => <div style={{ width: 120, height: 60, background: "lime" }} />;\n');
     await code.sleep(1000);
     await hover("#0f0");
   });
   describe("the panel", () => {
     const says = async (text: string) => {
       let last = "";
-      await code.until("it", 15_000, async () => (last = await code.inside("page", () => document.body.innerText.replace(/\s+/g, " "))).includes(text)).catch(async () => { if (process.env.SCHAUKASTEN_SHOT) await code.screenshot(process.env.SCHAUKASTEN_SHOT); throw new Error(`the panel does not say "${text}" but "${last}"`); });
+      await code.until("it", 15_000, async () => (last = await code.inside("page", () => document.body.innerText.replace(/\s+/g, " "))).includes(text)).catch(async () => { if (process.env.PROPSICLE_SHOT) await code.screenshot(process.env.PROPSICLE_SHOT); throw new Error(`the panel does not say "${text}" but "${last}"`); });
     };
     const set = (selector: string, value: string | boolean) => code.inside("controls", (s, v) => {
       const e = document.querySelector(s) as HTMLInputElement;
@@ -156,7 +156,7 @@ describe.skipIf(!findCode() || !existsSync(VSIX))("in VS Code", { timeout: 60_00
     }, selector, value);
     test("is live: a click, typing", async () => {
       await code.open("src/Counter.tsx", 7);
-      await code.command("Schaukasten: Open Preview to the Side");
+      await code.command("Propsicle: Open Preview to the Side");
       await says("one soft 0 idle");
       await says("one loud 0 idle light");
       await code.click("button");
@@ -211,7 +211,7 @@ describe.skipIf(!findCode() || !existsSync(VSIX))("in VS Code", { timeout: 60_00
     test("another file changes, then the setup", async () => {
       put("src/word.ts", 'export const WORD = "two";\n');
       await says("two loud 0 busy light red");
-      put(".schaukasten/wrapper.tsx", 'import { Theme } from "../src/theme";\nexport default ({ children, theme }) => <Theme value={"wrapped " + theme}>{children}</Theme>;\n');
+      put(".propsicle/wrapper.tsx", 'import { Theme } from "../src/theme";\nexport default ({ children, theme }) => <Theme value={"wrapped " + theme}>{children}</Theme>;\n');
       await says("two loud 0 busy light wrapped light");
     });
   });
@@ -221,7 +221,7 @@ describe.skipIf(!findCode() || !existsSync(VSIX))("in VS Code", { timeout: 60_00
     const write = (selector: string, value: string) => code.inside("controls", (s, v) => { const e = document.querySelector(s) as HTMLInputElement; e.value = v; e.dispatchEvent(new Event(e.tagName === "SELECT" ? "change" : "input")); }, selector, value);
     test("samples of an object: what may be missing, lists that differ", async () => {
       await code.open("src/Card.tsx", 3);
-      await code.command("Schaukasten: Open Preview to the Side");
+      await code.command("Propsicle: Open Preview to the Side");
       await says("a1b2c3 Title Note Tag 1+Tag 2+Tag 3 0 0 old");
     });
     test("text and numbers are written in", async () => {
@@ -236,7 +236,7 @@ describe.skipIf(!findCode() || !existsSync(VSIX))("in VS Code", { timeout: 60_00
       // The project's own replace them, and one that is gone is not kept.
       const offered = () => code.inside("controls", () => [...document.querySelectorAll<HTMLOptionElement>("#width option")].map((o) => o.text + o.value).join());
       expect(await offered()).toBe("Panel's,Phone390,Tablet768,Desktop1280");
-      put(".vscode/settings.json", '{ "schaukasten.widths": { "Small": 500, "Wrong": "x" } }');
+      put(".vscode/settings.json", '{ "propsicle.widths": { "Small": 500, "Wrong": "x" } }');
       await code.until("the project's widths", 5000, async () => (await offered()) === "Panel's,Small500");
       await code.until("the panel's width", 5000, async () => (await sizes())[0] !== 390);
       await write("#width", "500");
@@ -274,7 +274,7 @@ describe.skipIf(!findCode() || !existsSync(VSIX))("in VS Code", { timeout: 60_00
     });
   });
   test("the setup prompt, with a command that works", async () => {
-    await code.command("Schaukasten: Copy Setup Prompt");
+    await code.command("Propsicle: Copy Setup Prompt");
     await code.until("the message", 40_000, () => code.run(() => document.querySelector(".notification-toast")?.textContent?.includes("Setup prompt copied")));
     await code.open("prompt.md");
     await code.paste();

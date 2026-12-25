@@ -16,7 +16,7 @@ const send = (...of: Parameters<typeof encode>) => { write(encode(...of)); };
 const say = (...words: unknown[]) => send({ kind: "log", message: (performance.now() - began).toFixed(0).padStart(6) + " " + words.join(" ") });
 process.on("unhandledRejection", (e) => say("unhandled", e));
 
-const host = new Host({ dir, tools, say, mock: !!process.env.SCHAUKASTEN_MOCK });
+const host = new Host({ dir, tools, say, mock: !!process.env.PROPSICLE_MOCK });
 let page: Page, begun: Promise<void> | undefined;
 const start = (file: string) => (begun ??= (async () => {
   await host.start([file], { watch: true });
@@ -167,7 +167,7 @@ const pointer = async (m: Extract<Request, { op: "pointer" }>) => {
 };
 
 // It takes most of a gigabyte with Chrome and the type checker: gone when nobody asks for a while, unless the panel shows.
-const IDLE = Number(process.env.SCHAUKASTEN_IDLE ?? 600_000);
+const IDLE = Number(process.env.PROPSICLE_IDLE ?? 600_000);
 let idle: NodeJS.Timeout;
 const rest = () => { clearTimeout(idle); idle = setTimeout(() => { if (paneled) return rest(); say("not used for a while: stopping"); quit(); }, IDLE); };
 rest();

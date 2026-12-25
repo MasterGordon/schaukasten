@@ -21,7 +21,7 @@ export const Themed = (): ReactElement => <b style={{ color: useContext(Theme)!.
   "src/Blank.tsx": 'import type { ReactElement } from "react";\nexport const Blank = (): ReactElement => <div style={{ width: 90, height: 40, background: "#fff" }} />;',
 };
 const project = (more: Record<string, string> = {}, react = "react") => {
-  const dir = mkdtempSync(join(tmpdir(), "schaukasten-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "propsicle-test-"));
   // Windows keeps a folder that a process is in: this one after a check, and its type checker until it ends.
   onTestFinished(() => { process.chdir(tmpdir()); try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { if (process.platform !== "win32") throw e; } });
   for (const [f, text] of Object.entries({ ...FILES, ...more })) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); }
@@ -40,7 +40,7 @@ test.skipIf(!findChrome())("what renders, what fails and why; then with a wrappe
   expect(bare.of).toEqual({ Button: "ok", Themed: "error", Nothing: "empty", Blank: "empty", Green: "ok" });
   expect(bare.text).toContain("Cannot read properties of null (reading 'color')");
   const wrapped = await statuses(project({
-    ".schaukasten/wrapper.tsx": 'import { Theme } from "../src/Themed";\nexport default ({ children }) => <Theme.Provider value={{ color: "red" }}>{children}</Theme.Provider>;',
+    ".propsicle/wrapper.tsx": 'import { Theme } from "../src/Themed";\nexport default ({ children }) => <Theme.Provider value={{ color: "red" }}>{children}</Theme.Provider>;',
   }));
   expect(wrapped.of).toEqual({ Button: "ok", Themed: "ok", Nothing: "empty", Blank: "empty", Green: "ok" });
 });
@@ -71,9 +71,9 @@ export const Asks = (): ReactElement => {
 });
 
 test("a Chrome that does not run", { timeout: 30_000 }, async () => {
-  const before = process.env.SCHAUKASTEN_CHROME;
-  onTestFinished(() => { if (before === undefined) delete process.env.SCHAUKASTEN_CHROME; else process.env.SCHAUKASTEN_CHROME = before; });
-  process.env.SCHAUKASTEN_CHROME = process.execPath; // knows none of the options and ends
+  const before = process.env.PROPSICLE_CHROME;
+  onTestFinished(() => { if (before === undefined) delete process.env.PROPSICLE_CHROME; else process.env.PROPSICLE_CHROME = before; });
+  process.env.PROPSICLE_CHROME = process.execPath; // knows none of the options and ends
   const { ok, text } = await check({ dir: project() });
   expect(ok).toBe(false);
   expect(text).toMatch(/ ended \(\d+\): .+/);

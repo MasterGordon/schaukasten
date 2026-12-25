@@ -16,7 +16,7 @@
     "allowImportingTsExtensions": true,
     "noFallthroughCasesInSwitch": true,
     "customConditions": [
-      "schaukasten-source"
+      "propsicle-source"
     ]
   }
 }

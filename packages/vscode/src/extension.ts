@@ -1,7 +1,7 @@
 import { readdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import * as vscode from "vscode";
-import { Client, findNode, projectOf, setup } from "@schaukasten/core/client";
+import { Client, findNode, projectOf, setup } from "@propsicle/core/client";
 import { createPanel } from "./panel.ts";
 
 // VS Code cuts a hover's text at 100,000 characters, and the picture is part of it: 4 for every 3 bytes.
@@ -9,12 +9,12 @@ const SIZE = { maxWidth: 480, maxHeight: 280, scale: 2, maxBytes: 70_000 };
 const LANGUAGES = [{ language: "typescriptreact", scheme: "file" }, { language: "javascriptreact", scheme: "file" }];
 
 export const activate = (context: vscode.ExtensionContext) => {
-  const log = vscode.window.createOutputChannel("Schaukasten", { log: true });
+  const log = vscode.window.createOutputChannel("Propsicle", { log: true });
   const clients = new Map<string, Client>();
   const stop = () => { for (const c of clients.values()) c.dispose(); clients.clear(); };
   const tools = context.globalStorageUri.fsPath;
-  const mockEnv = (): Record<string, string> => (vscode.workspace.getConfiguration("schaukasten").get("sampleDataModel") ? { SCHAUKASTEN_MOCK: "1" } : {});
-  const chromeEnv = (): Record<string, string> => { const chrome = vscode.workspace.getConfiguration("schaukasten").get<string>("chrome"); return chrome ? { SCHAUKASTEN_CHROME: chrome } : {}; };
+  const mockEnv = (): Record<string, string> => (vscode.workspace.getConfiguration("propsicle").get("sampleDataModel") ? { PROPSICLE_MOCK: "1" } : {});
+  const chromeEnv = (): Record<string, string> => { const chrome = vscode.workspace.getConfiguration("propsicle").get<string>("chrome"); return chrome ? { PROPSICLE_CHROME: chrome } : {}; };
   const clientOf = (file: string) => {
     const project = projectOf(file);
     if (!project) return;
@@ -61,16 +61,16 @@ export const activate = (context: vscode.ExtensionContext) => {
 
   context.subscriptions.push(
     log, { dispose: stop }, panel,
-    vscode.commands.registerCommand("schaukasten.open", panel.open),
-    vscode.commands.registerCommand("schaukasten.restart", () => {
+    vscode.commands.registerCommand("propsicle.open", panel.open),
+    vscode.commands.registerCommand("propsicle.restart", () => {
       stop();
       // From nothing: without the bundled dependencies and the sample data that are kept, too.
       try { for (const f of readdirSync(tools)) if (/^(deps|mock)-/.test(f)) rmSync(join(tools, f), { recursive: true, force: true }); } catch {}
       opened(vscode.window.activeTextEditor);
     }),
-    vscode.commands.registerCommand("schaukasten.prompt", copyPrompt),
-    vscode.commands.registerCommand("schaukasten.log", () => log.show()),
-    vscode.workspace.onDidChangeConfiguration((e) => { if (["chrome", "sampleDataModel"].some((s) => e.affectsConfiguration("schaukasten." + s))) { stop(); opened(vscode.window.activeTextEditor); } }),
+    vscode.commands.registerCommand("propsicle.prompt", copyPrompt),
+    vscode.commands.registerCommand("propsicle.log", () => log.show()),
+    vscode.workspace.onDidChangeConfiguration((e) => { if (["chrome", "sampleDataModel"].some((s) => e.affectsConfiguration("propsicle." + s))) { stop(); opened(vscode.window.activeTextEditor); } }),
     vscode.window.onDidChangeActiveTextEditor(opened),
     vscode.languages.registerHoverProvider(LANGUAGES, {
       async provideHover(document, position) {
@@ -84,8 +84,8 @@ export const activate = (context: vscode.ExtensionContext) => {
           text.appendMarkdown("*No preview:* ").appendText(got.message.split("\n")[0]!.slice(0, 200));
           // With a name it is this component that fails, and a setup may give it what it misses.
           if (got.name) {
-            text.isTrusted = { enabledCommands: ["schaukasten.prompt"] };
-            text.appendMarkdown(`\n\n[Copy a setup prompt for your coding agent](command:schaukasten.prompt?${encodeURIComponent(JSON.stringify([document.fileName]))})`);
+            text.isTrusted = { enabledCommands: ["propsicle.prompt"] };
+            text.appendMarkdown(`\n\n[Copy a setup prompt for your coding agent](command:propsicle.prompt?${encodeURIComponent(JSON.stringify([document.fileName]))})`);
           }
         } else text.appendMarkdown(`![${got.name}](data:image/${got.image[0] === 0x52 ? "webp" : "png"};base64,${got.image.toString("base64")}|width=${Math.round(got.width)})`);
         return new vscode.Hover(text, word);

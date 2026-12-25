@@ -10,7 +10,7 @@ export default defineConfig({
   target: "node24",
   minify: true,
   fixedExtension: false,
-  inputOptions: { resolve: { conditionNames: ["schaukasten-source", "import", "node", "default"] } },
-  deps: { alwaysBundle: [/^@schaukasten\//], neverBundle: ["vscode", "vite"] },
+  inputOptions: { resolve: { conditionNames: ["propsicle-source", "import", "node", "default"] } },
+  deps: { alwaysBundle: [/^@propsicle\//], neverBundle: ["vscode", "vite"] },
   onSuccess: () => cpSync("../core/assets", "assets", { recursive: true }),
 });

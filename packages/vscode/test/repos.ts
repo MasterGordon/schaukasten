@@ -9,7 +9,7 @@ const [, , list, pictures] = process.argv;
 type Entry = { name: string; dir: string; file: string; line: string; word: string };
 const of = Map.groupBy(JSON.parse(readFileSync(list!, "utf8")) as Entry[], (e) => e.dir);
 for (const [dir, entries] of of) {
-  const code = await launch(dir, realpathSync(mkdtempSync(join(tmpdir(), "schaukasten-code-"))), join(import.meta.dirname, "../schaukasten.vsix"));
+  const code = await launch(dir, realpathSync(mkdtempSync(join(tmpdir(), "propsicle-code-"))), join(import.meta.dirname, "../propsicle.vsix"));
   try {
     for (const { name, file, line, word } of entries) {
       try {

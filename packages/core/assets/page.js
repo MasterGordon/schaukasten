@@ -114,7 +114,7 @@ const rgba = (color) => {
   pixel.fillRect(0, 0, 1, 1);
   return pixel.getImageData(0, 0, 1, 1).data;
 };
-const LEANING = "schaukasten-dark";
+const LEANING = "propsicle-dark";
 const readable = (theme) => {
   const { body, documentElement: html } = document;
   body.style.background = body.style.color = "";
@@ -258,7 +258,7 @@ for (const [what, url] of window.__globals) {
     if (what === "wrapper") Wrap = module.default;
   } catch (e) { problems.push([what, told(e), url]); }
 }
-window.__schaukastenReady?.(JSON.stringify(problems));
+window.__propsicleReady?.(JSON.stringify(problems));
 
 if (panel) {
   let next, busy = false;
