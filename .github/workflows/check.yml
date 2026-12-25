@@ -12,6 +12,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          # It would look for a pnpm that is not there yet.
+          package-manager-cache: false
       # The version in package.json. Chrome is on all three images.
       - run: npx --yes pnpm@12.30.1 install --frozen-lockfile
       - run: npx pnpm@12.30.1 check
